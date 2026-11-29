@@ -1,0 +1,25 @@
+# Зависимости
+node_modules/
+
+# Сборка
+dist/
+*.tsbuildinfo
+
+# Тесты
+coverage/
+
+# Инструменты
+.bin/
+.pnpm-store/
+pnpm-debug.log*
+*.log
+
+# Окружение
+.env
+.env.*
+!.env.example
+
+# ОС и редакторы
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,18 @@
+[tools]
+node = "26.13.1"
+
+[tasks.install]
+description = "Установить зависимости"
+run = "pnpm install"
+
+[tasks.dev]
+description = "Запустить API и фронтенд"
+run = "pnpm dev"
+
+[tasks.check]
+description = "Линтеры, форматирование, типы и тесты"
+run = "pnpm check"
+
+[tasks.build]
+description = "Собрать фронтенд и бэкенд"
+run = "pnpm build"
