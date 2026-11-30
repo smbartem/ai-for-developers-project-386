@@ -76,13 +76,13 @@ Closes #12
 
 ### Issue tracker
 
-Issues и спеки живут в GitHub Issues репозитория `smbartem/ai-for-developers-project-386`, работа
-через `gh`. См. `docs/agents/issue-tracker.md`.
+Issues и спеки живут локальными markdown-файлами в `.scratch/` (каталог не версионируется). См.
+`docs/agents/issue-tracker.md`.
 
-### Triage labels
+### Triage statuses
 
-Пять меток triage по умолчанию: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
-`wontfix`. См. `docs/agents/triage-labels.md`.
+Пять статусов triage по умолчанию: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
+`wontfix`. Они записываются в строку `Status:` тикета. См. `docs/agents/triage-labels.md`.
 
 ### Domain docs
 
