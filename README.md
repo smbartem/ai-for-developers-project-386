@@ -3,23 +3,23 @@
 [![hexlet-check](https://github.com/smbartem/ai-for-developers-project-386/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/smbartem/ai-for-developers-project-386/actions)
 [![CI](https://github.com/smbartem/ai-for-developers-project-386/actions/workflows/ci.yml/badge.svg)](https://github.com/smbartem/ai-for-developers-project-386/actions)
 
-Сервис бронирования календаря: гость выбирает свободный слот, владелец видит список звонков.
+Сервис записи на встречи: гость выбирает свободный слот, владелец видит список звонков.
 
 Учебный проект Хекслета: https://ru.hexlet.io/programs/ai-for-developers
 Как это должно работать: https://files.hexlet.app/a/2ipc5m
 
-Сейчас в репозитории каркас: фронтенд и бэкенд собираются, запускаются и общаются по HTTP. Домена
-бронирования и базы данных пока нет — они следующие шаги.
+Сейчас в репозитории есть главная страница с переходом на запись, заглушки записи и админки, а
+также API с проверкой здоровья. Домена записи и базы данных пока нет — они следующие шаги.
 
 ## Стек
 
-| Слой              | Технологии                               |
-| ----------------- | ---------------------------------------- |
-| Фронтенд          | React 19, TypeScript, Vite 7             |
-| Бэкенд            | Node.js 26, Fastify 5, TypeScript        |
-| Тесты             | Vitest                                   |
-| Качество кода     | ESLint 10, Prettier, husky + lint-staged |
-| Пакетный менеджер | pnpm 10 (workspaces)                     |
+| Слой              | Технологии                                   |
+| ----------------- | -------------------------------------------- |
+| Фронтенд          | React 19, TypeScript, Vite 7, react-router 8 |
+| Бэкенд            | Node.js 26, Fastify 5, TypeScript            |
+| Тесты             | Vitest, Testing Library, jsdom               |
+| Качество кода     | ESLint 10, Prettier, husky + lint-staged     |
+| Пакетный менеджер | pnpm 10 (workspaces)                         |
 
 Оба приложения лежат в одном репозитории и связаны через pnpm workspaces. В разработке Vite
 проксирует `/api` на Fastify, поэтому CORS не нужен.
@@ -77,8 +77,18 @@ pnpm dev
 - фронтенд — http://localhost:5173
 - API — http://localhost:3000/api/health
 
-`pnpm dev` поднимает оба процесса параллельно; Ctrl+C останавливает оба. Открытая главная
-страница сама проверяет `/api/health` и показывает статус API.
+`pnpm dev` поднимает оба процесса параллельно; Ctrl+C останавливает оба.
+
+Маршруты фронтенда:
+
+| Адрес      | Что показывает                                  |
+| ---------- | ----------------------------------------------- |
+| `/`        | главная: описание сервиса и кнопка «Записаться» |
+| `/booking` | заглушка страницы записи                        |
+| `/admin`   | заглушка админки                                |
+| остальные  | страница «Страница не найдена»                  |
+
+Главная статическая и в API не ходит — это зафиксировано в `docs/adr/0002-landing-is-static.md`.
 
 ## Сценарий: от типа встречи до записи
 
@@ -108,7 +118,7 @@ pnpm dev
 | `pnpm lint` / `pnpm lint:fix`       | ESLint по всему репозиторию                       |
 | `pnpm format` / `pnpm format:check` | Prettier                                          |
 | `pnpm typecheck`                    | `tsc --noEmit` в обоих пакетах                    |
-| `pnpm test`                         | Vitest (дымовой тест API)                         |
+| `pnpm test`                         | Vitest: тесты API и фронтенда                     |
 | `pnpm check`                        | всё сразу: lint → format → types → tests          |
 
 `pnpm check` — единая точка входа для проверок. Она же запускается в CI на каждый push и pull
@@ -127,9 +137,25 @@ request. Перед коммитом husky прогоняет ESLint и Prettier
 │       └── routes/
 │           └── health.ts  # GET /api/health
 ├── frontend/              # React + Vite
+│   ├── index.html         # HTML-оболочка Vite
 │   └── src/
-│       ├── App.tsx        # проверяет /api/health
-│       └── main.tsx
+│       ├── main.tsx       # точка входа: монтирует App в #root
+│       ├── App.tsx        # оборачивает маршруты в BrowserRouter
+│       ├── App.test.tsx   # дымовой тест приложения
+│       ├── AppRoutes.tsx  # дерево маршрутов
+│       ├── routes.ts      # адреса разделов
+│       ├── setupTests.ts  # настройка Testing Library
+│       ├── index.css      # глобальные стили
+│       ├── vite-env.d.ts  # типы Vite
+│       ├── components/    # шапка (с тестом), иконка, layout, заглушка раздела
+│       ├── pages/         # главная (с тестом), запись, админка, 404
+│       └── test/
+│           └── renderWithRouter.tsx # рендер страницы с роутером
+├── AGENTS.md              # правила для агентов
+├── GLOSSARY.md            # словарь домена
+├── docs/
+│   ├── adr/               # принятые решения
+│   └── agents/            # процесс: трекер, triage, домен
 ├── .github/workflows/
 │   ├── ci.yml             # pnpm check + build
 │   └── hexlet-check.yml   # проверки Хекслета (не редактировать)
@@ -146,10 +172,11 @@ request. Перед коммитом husky прогоняет ESLint и Prettier
 
 ## Дальше
 
-- [ ] домен бронирования: типы встреч, рабочие часы, слоты
+- [ ] домен записи: типы встреч, рабочие часы, слоты
 - [ ] база данных (SQLite + Prisma) и миграции
 - [ ] админка со списком звонков
-- [ ] раздача собранного фронтенда из Fastify (`@fastify/static` + SPA-fallback)
+- [ ] раздача собранного фронтенда из Fastify (`@fastify/static` + SPA-fallback) — без неё прямые
+      ссылки на `/booking` в продакшене не работают
 - [ ] деплой
 
 ---

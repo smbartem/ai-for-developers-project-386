@@ -1,15 +1,15 @@
 # AGENTS.md
 
 Учебный проект Хекслета «Календарь звонков»: pnpm-workspace из `backend` (Fastify 5) и `frontend`
-(React 19 + Vite 7). Домена бронирования и базы данных пока нет — есть только `/api/health`. Не
-предполагай, что доменный код уже существует.
+(React 19 + Vite 7 + react-router 8). Домена записи и базы данных пока нет: есть статическая главная
+с заглушками разделов и `/api/health`. Не предполагай, что доменный код уже существует.
 
 ## Команды
 
 - `pnpm check` — гейт CI (lint → format:check → typecheck → test). Запускай перед завершением
   работы; `pnpm lint:fix` и `pnpm format` чинят большинство ошибок.
-- `pnpm test` — только Vitest бэкенда, тестов у фронтенда нет. Один файл:
-  `pnpm --filter backend exec vitest run src/app.test.ts`.
+- `pnpm test` — Vitest в обоих пакетах (тесты API и страниц фронтенда). Один файл:
+  `pnpm --filter frontend exec vitest run src/pages/HomePage.test.tsx`.
 - `pnpm dev` — оба приложения (web на `:5173`, API на `:3000`); `pnpm dev:api` / `pnpm dev:web` —
   по отдельности. `pnpm start` работает только после `pnpm build`.
 - Версии Node и pnpm зафиксированы (`.nvmrc`, `mise.toml`, `packageManager`): сначала `nvm use`
@@ -27,6 +27,8 @@
   `/api/...` и CORS не нужен. Конфиг API — `backend/src/config.ts` (`PORT` / `HOST`; `.env` пока
   не загружается).
 - Фронтенд: новые файлы клади только в `frontend/src` — иначе они не попадут в typecheck.
+  Маршруты собираются в `AppRoutes.tsx`, `App.tsx` подключает `BrowserRouter`, страницы лежат в
+  `pages/`, общие блоки — в `components/`, стили — CSS Modules рядом с компонентом.
   `vite.config.ts` проверяется отдельным `tsconfig.node.json`.
 - `pnpm build`: сначала фронтенд (`tsc --noEmit` + `vite build`), затем бэкенд
   (`tsc -p tsconfig.build.json` → `dist`, тесты исключены).
@@ -36,6 +38,8 @@
 - `.github/workflows/hexlet-check.yml` принадлежит Хекслету: не редактируй, не удаляй и не
   переименовывай его, а также не переименовывай репозиторий.
 - Тексты UI, пользовательские сообщения и `README.md` — на русском.
+- Один React-компонент на файл: выноси каждый компонент в отдельный файл в `components/` или
+  `pages/`, не держи два компонента в одном модуле.
 - TypeScript строгий: на бэкенде `noUncheckedIndexedAccess` (индексация даёт `undefined`), везде
   `verbatimModuleSyntax` (типы — через `import type`). Остальное — по конфигам ESLint/Prettier.
 
@@ -72,13 +76,13 @@ Closes #12
 
 ### Issue tracker
 
-Issues и спеки живут в GitHub Issues репозитория `smbartem/ai-for-developers-project-386`, работа
-через `gh`. См. `docs/agents/issue-tracker.md`.
+Issues и спеки живут локальными markdown-файлами в `.scratch/` (каталог не версионируется). См.
+`docs/agents/issue-tracker.md`.
 
-### Triage labels
+### Triage statuses
 
-Пять меток triage по умолчанию: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
-`wontfix`. См. `docs/agents/triage-labels.md`.
+Пять статусов triage по умолчанию: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`,
+`wontfix`. Они записываются в строку `Status:` тикета. См. `docs/agents/triage-labels.md`.
 
 ### Domain docs
 

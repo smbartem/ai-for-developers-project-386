@@ -4,3 +4,4 @@ coverage
 pnpm-lock.yaml
 .bin
 .agents
+.scratch

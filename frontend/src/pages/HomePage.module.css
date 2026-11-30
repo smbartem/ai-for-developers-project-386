@@ -1,0 +1,119 @@
+.hero {
+  width: min(100%, 68rem);
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(1.5rem, 5vw, 4.5rem);
+  align-items: start;
+}
+
+.intro {
+  padding-top: clamp(1rem, 4vw, 3rem);
+}
+
+.eyebrow {
+  display: inline-block;
+  margin: 0 0 1.25rem;
+  padding: 0.35rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.title {
+  margin: 0 0 1.25rem;
+  font-size: clamp(2.5rem, 7vw, 4.5rem);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--color-heading);
+}
+
+.lead {
+  max-width: 30rem;
+  margin: 0 0 2rem;
+  font-size: 1.0625rem;
+  color: var(--color-muted);
+}
+
+.cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.9rem 1.6rem;
+  border-radius: 0.85rem;
+  background: var(--color-accent-strong);
+  color: var(--color-on-accent);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+}
+
+.cta:focus-visible {
+  outline-color: var(--color-heading);
+}
+
+.cta:hover {
+  background: var(--color-accent-strong-hover);
+}
+
+.cta span {
+  transition: transform 0.2s ease;
+}
+
+.cta:hover span {
+  transform: translateX(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cta,
+  .cta span {
+    transition: none;
+  }
+
+  .cta:hover span {
+    transform: none;
+  }
+}
+
+.features {
+  padding: clamp(1.5rem, 3vw, 2.25rem);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.featuresTitle {
+  margin: 0 0 1rem;
+  font-size: 1.25rem;
+  color: var(--color-heading);
+}
+
+.featuresList {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding-left: 1.15rem;
+  color: var(--color-muted);
+}
+
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: 1fr;
+  }
+
+  .intro {
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .cta {
+    width: 100%;
+    justify-content: center;
+  }
+}

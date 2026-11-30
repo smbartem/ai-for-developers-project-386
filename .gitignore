@@ -9,6 +9,7 @@ dist/
 coverage/
 
 # Инструменты
+.scratch/
 .bin/
 .pnpm-store/
 pnpm-debug.log*
