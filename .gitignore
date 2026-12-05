@@ -20,6 +20,13 @@ pnpm-debug.log*
 .env.*
 !.env.example
 
+# База данных SQLite
+backend/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+
 # ОС и редакторы
 .DS_Store
 .idea/
