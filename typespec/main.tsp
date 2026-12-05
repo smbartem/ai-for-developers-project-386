@@ -17,5 +17,5 @@ using OpenAPI;
  * Неизвестный маршрут или метод возвращает `404 NOT_FOUND` в общем конверте ошибок.
  */
 @service(#{ title: "Calendar Booking API" })
-@info(#{ version: "1.0.0", summary: "Запись на встречи в «Календаре звонков»" })
+@info(#{ version: "1.0.0" })
 namespace Booking;
