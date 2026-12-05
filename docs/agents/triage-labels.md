@@ -1,17 +1,17 @@
-# Triage Statuses
+# Статусы triage
 
-The skills speak in terms of five canonical triage roles. This file maps those roles to the values
-of the `Status:` line used in this repo's local issue tracker.
+Скиллы говорят о пяти канонических ролях triage. Этот файл сопоставляет роли со значениями строки
+`Status:` в локальном трекере репозитория.
 
-| Role in mattpocock/skills | `Status:` value in our tracker | Meaning                                  |
-| ------------------------- | ------------------------------ | ---------------------------------------- |
-| `needs-triage`            | `needs-triage`                 | Maintainer needs to evaluate this issue  |
-| `needs-info`              | `needs-info`                   | Waiting on reporter for more information |
-| `ready-for-agent`         | `ready-for-agent`              | Fully specified, ready for an AFK agent  |
-| `ready-for-human`         | `ready-for-human`              | Requires human implementation            |
-| `wontfix`                 | `wontfix`                      | Will not be actioned                     |
+| Роль в mattpocock/skills | `Status:` в нашем трекере | Значение                                 |
+| ------------------------ | ------------------------- | ---------------------------------------- |
+| `needs-triage`           | `needs-triage`            | Мейнтейнеру нужно оценить issue          |
+| `needs-info`             | `needs-info`              | Ждём от автора дополнительную информацию |
+| `ready-for-agent`        | `ready-for-agent`         | Полностью описано, готово для AFK-агента |
+| `ready-for-human`        | `ready-for-human`         | Требует реализации человеком             |
+| `wontfix`                | `wontfix`                 | Не будет исправлено                      |
 
-When a skill mentions a role (e.g. "apply the AFK-ready triage label"), record the corresponding
-value on the issue's `Status:` line. It is a text value, not a GitHub label.
+Когда скилл упоминает роль (например, «поставь метку AFK-ready»), запишите соответствующее значение
+в строку `Status:` issue. Это текст, а не GitHub-метка.
 
-Edit the "`Status:` value in our tracker" column to match whatever vocabulary you actually use.
+Чтобы использовать другую лексику, отредактируйте столбец «`Status:` в нашем трекере».

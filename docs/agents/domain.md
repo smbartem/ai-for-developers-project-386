@@ -1,54 +1,64 @@
-# Domain Docs
+# Доменная документация
 
-How the engineering skills should consume this repo's domain documentation when exploring the codebase.
+Как инженерные скиллы должны читать доменную документацию репозитория при изучении кода.
 
-## Before exploring, read these
+## Перед исследованием прочитайте
 
-- **`GLOSSARY.md`** at the repo root, or
-- **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
-- **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
+- **`GLOSSARY.md`** в корне репозитория, или
+- **`GLOSSARY-MAP.md`** в корне, если он существует: он указывает на один `GLOSSARY.md` на контекст.
+  Прочитайте каждый, релевантный задаче.
+- **`docs/adr/`**: прочитайте ADR, которые касаются области работы. В multi-context-репозиториях
+  также проверьте `src/<context>/docs/adr/` — решения уровня контекста.
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+Если этих файлов нет, **продолжайте молча**. Не сообщайте об их отсутствии и не предлагайте создать
+их заранее. Скилл `/domain-modeling` (доступен через `/grill-with-docs` и
+`/improve-codebase-architecture`) создаёт их лениво, когда термины или решения действительно
+фиксируются.
 
-## File structure
+## Структура файлов
 
-Single-context repo (most repos):
+Single-context-репозиторий (большинство репозиториев):
 
-```
+```text
 /
 ├── GLOSSARY.md
 ├── docs/adr/
-│   ├── 0001-booking-holds-seat.md
-│   └── 0002-postgres-for-write-model.md
+│   ├── 0001-single-owner-no-auth.md
+│   └── 0002-landing-is-static.md
 ├── backend/src/
 └── frontend/src/
 ```
 
-This repo is a pnpm workspace (`backend`, `frontend`), but the booking domain is shared by both packages, so it uses the single-context layout above: one `GLOSSARY.md` and one `docs/adr/` at the root.
+Это pnpm-workspace (`backend`, `frontend`), но домен записи общий для обоих пакетов, поэтому
+используется single-context-раскладка: один `GLOSSARY.md` и один `docs/adr/` в корне.
 
-Multi-context repo (presence of `GLOSSARY-MAP.md` at the root):
+Multi-context-репозиторий (признак — `GLOSSARY-MAP.md` в корне):
 
-```
+```text
 /
 ├── GLOSSARY-MAP.md
-├── docs/adr/                          ← system-wide decisions
+├── docs/adr/                          ← решения уровня системы
 └── src/
     ├── ordering/
     │   ├── GLOSSARY.md
-    │   └── docs/adr/                  ← context-specific decisions
+    │   └── docs/adr/                  ← решения уровня контекста
     └── billing/
         ├── GLOSSARY.md
         └── docs/adr/
 ```
 
-## Use the glossary's vocabulary
+## Используйте лексику глоссария
 
-When your output names a domain concept (in an issue title, a refactor proposal, a hypothesis, a test name), use the term as defined in `GLOSSARY.md`. Don't drift to synonyms the glossary explicitly avoids.
+Когда в вашем результате появляется доменное понятие (в заголовке issue, предложении рефакторинга,
+гипотезе, названии теста), используйте термин так, как он определён в `GLOSSARY.md`. Не уходите в
+синонимы, которые глоссарий явно избегает.
 
-If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
+Если нужного понятия в глоссарии нет, это сигнал: либо вы придумываете язык, которого в проекте нет
+(пересмотрите), либо это реальный пробел (заметьте его для `/domain-modeling`).
 
-## Flag ADR conflicts
+## Сообщайте о конфликтах с ADR
 
-If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
+Если ваш результат противоречит существующему ADR, явно сообщите об этом, а не переопределяйте
+молча:
 
-> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+> _Противоречит ADR-0007 (event-sourced orders), но стоит переоткрыть, потому что…_

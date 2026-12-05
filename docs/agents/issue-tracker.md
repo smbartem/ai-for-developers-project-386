@@ -1,35 +1,41 @@
-# Issue tracker: Local Markdown
+# Issue tracker: локальный Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
+Issues и спеки этого репозитория живут markdown-файлами в `.scratch/`.
 
-`.scratch/` is local working state, not project history: the directory is ignored by git, so tickets
-are never committed. It is also listed in `.prettierignore` and in the ESLint `ignores`, so
-`pnpm check` does not fail on unformatted ticket markdown. If a spec or issue needs to be shared, copy
-it into `docs/` (or the PR description) deliberately rather than committing `.scratch/`.
+`.scratch/` — локальное рабочее состояние, а не история проекта: каталог в `.gitignore`, поэтому
+тикеты не коммитятся. Он также указан в `.prettierignore` и в `ignores` ESLint, так что `pnpm check`
+не падает на неотформатированном markdown. Если спеку или issue нужно передать наружу, скопируйте её
+в `docs/` (или в описание PR) осознанно, а не коммитьте `.scratch/`.
 
-## Conventions
+## Конвенции
 
-- One feature per directory: `.scratch/<feature-slug>/`
-- The spec is `.scratch/<feature-slug>/spec.md`
-- Implementation issues are one file per ticket at `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
-- Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
-- Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- Одна фича — один каталог: `.scratch/<feature-slug>/`
+- Спека — `.scratch/<feature-slug>/spec.md`
+- Issue реализации — по файлу на тикет: `.scratch/<feature-slug>/issues/<NN>-<slug>.md`, нумерация с
+  `01`, никогда не один общий файл
+- Статус triage — строка `Status:` в начале файла issue (значения ролей — в `triage-labels.md`)
+- Комментарии и история обсуждения дописываются в конец файла под заголовком `## Comments`
 
-## When a skill says "publish to the issue tracker"
+## Когда скилл говорит «опубликовать в issue tracker»
 
-Create a new file under `.scratch/<feature-slug>/` (creating the directory if needed).
+Создайте новый файл в `.scratch/<feature-slug>/` (при необходимости создайте каталог).
 
-## When a skill says "fetch the relevant ticket"
+## Когда скилл говорит «получить нужный тикет»
 
-Read the file at the referenced path. The user will normally pass the path directly.
+Прочитайте файл по указанному пути. Обычно пользователь передаёт путь или номер issue напрямую.
 
-## Wayfinding operations
+## Wayfinding-операции
 
-Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
+Используются `/wayfinder`. **Карта** — файл, у каждого тикета — свой дочерний файл.
 
-- **Map**: `.scratch/<effort>/map.md` (the Notes / Decisions-so-far / Fog body).
-- **Child ticket**: `.scratch/<effort>/issues/NN-<slug>.md`, numbered from `01`, with the question in the body. A `Type:` line records the ticket type (`research`/`prototype`/`grilling`/`task`); a `Status:` line records `claimed`/`resolved`.
-- **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
-- **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
-- **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **Карта**: `.scratch/<effort>/map.md` (тело Notes / Decisions-so-far / Fog).
+- **Дочерний тикет**: `.scratch/<effort>/issues/NN-<slug>.md`, нумерация с `01`, вопрос — в теле.
+  Строка `Type:` хранит тип тикета (`research`/`prototype`/`grilling`/`task`); строка `Status:` —
+  `claimed`/`resolved`.
+- **Блокировка**: строка `Blocked by: NN, NN` в начале. Тикет разблокирован, когда все перечисленные
+  файлы в статусе `resolved`.
+- **Фронтир**: просмотрите `.scratch/<effort>/issues/` и найдите открытые, разблокированные и не
+  взятые тикеты; побеждает первый по номеру.
+- **Взять в работу**: поставьте `Status: claimed` и сохраните до начала работы.
+- **Закрыть**: допишите ответ под заголовком `## Answer`, поставьте `Status: resolved`, затем
+  добавьте указатель на контекст (суть + ссылка) в Decisions-so-far карты `map.md`.
