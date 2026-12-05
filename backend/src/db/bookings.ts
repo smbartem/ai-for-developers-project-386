@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 
 import type { components } from '../../../types/api.js'
 import { SLOT_DURATION_MS } from '../domain/slot-grid.js'
+import { runImmediateTransaction } from './transactions.js'
 
 type Booking = components['schemas']['Booking']
 
@@ -96,6 +97,39 @@ export function insertBooking(db: DatabaseSync, booking: BookingRecord): void {
     `INSERT INTO bookings (id, starts_at, guest_name, guest_email, created_at)
      VALUES (?, ?, ?, ?, ?)`,
   ).run(booking.id, booking.startsAt, booking.guestName, booking.guestEmail, booking.createdAt)
+}
+
+/**
+ * Результат атомарного создания Записи.
+ *
+ * `existing` — повтор того же Слота с тем же email, `conflict` — Слот занят
+ * другим Гостем.
+ */
+export type CreateBookingResult =
+  | { readonly outcome: 'created' | 'existing'; readonly booking: BookingRecord }
+  | { readonly outcome: 'conflict' }
+
+/**
+ * Проверяет Слот и вставляет Запись в одной транзакции `BEGIN IMMEDIATE`.
+ *
+ * `UNIQUE(starts_at)` остаётся декларативным барьером, но конфликт определяется
+ * внутри транзакции, чтобы не отдавать наружу детали ошибки SQLite.
+ */
+export function createBooking(db: DatabaseSync, booking: BookingRecord): CreateBookingResult {
+  return runImmediateTransaction(db, () => {
+    const existing = findBookingByStartsAt(db, booking.startsAt)
+
+    if (existing !== undefined) {
+      if (existing.guestEmail === booking.guestEmail) {
+        return { outcome: 'existing', booking: existing }
+      }
+
+      return { outcome: 'conflict' }
+    }
+
+    insertBooking(db, booking)
+    return { outcome: 'created', booking }
+  })
 }
 
 export function toApiBooking(booking: BookingRecord): Booking {
