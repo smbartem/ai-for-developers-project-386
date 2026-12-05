@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Booking, BookingsResponse } from '../../../types/api-types'
@@ -7,6 +7,7 @@ import { renderWithRouter } from '../test/renderWithRouter'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const firstBooking: Booking = {
@@ -45,6 +46,49 @@ const emptyResponse: BookingsResponse = {
 
 function stubBookingsFetch(response: BookingsResponse = bookingsResponse) {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify(response)))
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+function makeBooking(index: number): Booking {
+  const startMs = Date.UTC(2026, 11, 7, 6, 0) + index * 30 * 60 * 1000
+
+  return {
+    id: `booking-${index}`,
+    startsAt: new Date(startMs).toISOString(),
+    endsAt: new Date(startMs + 30 * 60 * 1000).toISOString(),
+    guestName: `Гость ${index}`,
+    guestEmail: `guest${index}@example.com`,
+    createdAt: '2026-12-06T10:00:00.000Z',
+  }
+}
+
+function makeBookings(count: number, from = 0): Booking[] {
+  return Array.from({ length: count }, (_, index) => makeBooking(from + index))
+}
+
+function jsonResponse(body: BookingsResponse): Response {
+  return new Response(JSON.stringify(body))
+}
+
+function bookedPage(offset: number, limit: number, total: number): BookingsResponse {
+  return {
+    items: makeBookings(Math.max(0, Math.min(limit, total - offset)), offset),
+    total,
+    limit,
+    offset,
+    timezone: 'Europe/Moscow',
+  }
+}
+
+/** Отдаёт страницы по limit/offset из фиксированного набора Записей. */
+function stubPagedFetch(total: number) {
+  const fetchMock = vi.fn(async (input: string) => {
+    const url = new URL(input, 'http://localhost')
+    const limit = Number(url.searchParams.get('limit'))
+    const offset = Number(url.searchParams.get('offset'))
+    return jsonResponse(bookedPage(offset, limit, total))
+  })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
 }
@@ -151,6 +195,123 @@ describe('Предстоящие записи', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
   })
 
+  it('ADM-04: ошибка догрузки оставляет список и повторяет ту же страницу', async () => {
+    const loadMoreErrorText = 'Не удалось загрузить ещё записи. Попробуйте ещё раз.'
+    const fetchMock = vi.fn()
+    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(0, 50, 100)))
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(50, 50, 100)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderAdmin()
+
+    expect(await screen.findByText('Показано 50 из 100')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Показать ещё' }))
+
+    expect(await screen.findByText(loadMoreErrorText)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(loadMoreErrorText)
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(50)
+    expect(screen.getByRole('button', { name: 'Показать ещё' })).toBeInTheDocument()
+    expect(screen.getByText('Показано 50 из 100')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    await waitFor(() =>
+      expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(100),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      '/api/bookings?limit=50&offset=50',
+      expect.objectContaining({ method: 'GET' }),
+    )
+    expect(screen.queryByText(loadMoreErrorText)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Показать ещё' })).not.toBeInTheDocument()
+  })
+
+  it('ADM-04: «Обновить» блокируется, показывает «Обновляем…» и сбрасывает список', async () => {
+    let resolveRefresh!: (response: Response) => void
+    const fetchMock = vi.fn()
+    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(0, 50, 120)))
+    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(50, 50, 120)))
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRefresh = resolve
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderAdmin()
+
+    expect(await screen.findByText('Показано 50 из 120')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Показать ещё' }))
+    expect(await screen.findByText('Показано 100 из 120')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Обновить' }))
+
+    expect(screen.getByRole('button', { name: 'Обновляем…' })).toBeDisabled()
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(100)
+
+    resolveRefresh(jsonResponse(bookedPage(0, 50, 120)))
+
+    expect(await screen.findByText('Показано 50 из 120')).toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(50)
+    expect(screen.getByRole('button', { name: 'Обновить' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Обновить' })).toHaveFocus()
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      '/api/bookings?limit=50&offset=0',
+      expect.objectContaining({ method: 'GET' }),
+    )
+  })
+
+  it('ADM-04: ошибка «Обновить» оставляет список и повторяет обновление', async () => {
+    const refreshErrorText = 'Не удалось обновить записи. Попробуйте ещё раз.'
+    let resolveRetry!: (response: Response) => void
+    const fetchMock = vi.fn()
+    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(0, 50, 2)))
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 500 }))
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRetry = resolve
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderAdmin()
+
+    expect(await screen.findByText('Гость 0')).toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: 'Обновить' }))
+
+    expect(await screen.findByText(refreshErrorText)).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(refreshErrorText)
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Обновить' })).not.toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(screen.getByRole('button', { name: 'Обновляем…' })).toBeDisabled()
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(2)
+
+    resolveRetry(jsonResponse(bookedPage(0, 50, 0)))
+
+    expect(await screen.findByText('Пока нет предстоящих записей.')).toBeInTheDocument()
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    expect(screen.queryByText(refreshErrorText)).not.toBeInTheDocument()
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      '/api/bookings?limit=50&offset=0',
+      expect.objectContaining({ method: 'GET' }),
+    )
+  })
+
   it('ADM-04: показывает ошибку первой загрузки и повторяет запрос', async () => {
     const loadErrorMessage =
       'Не удалось загрузить записи. Проверьте соединение и попробуйте ещё раз.'
@@ -175,6 +336,99 @@ describe('Предстоящие записи', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: 'Предстоящие записи' }),
     ).toBeInTheDocument()
+  })
+
+  it('ADM-03: дописывает страницы по 50 и скрывает счётчик в конце', async () => {
+    const fetchMock = stubPagedFetch(120)
+    const user = userEvent.setup()
+    renderAdmin()
+
+    expect(await screen.findByText('Показано 50 из 120')).toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(50)
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/bookings?limit=50&offset=0',
+      expect.objectContaining({ method: 'GET' }),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Показать ещё' }))
+
+    expect(await screen.findByText('Показано 100 из 120')).toBeInTheDocument()
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(100)
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/bookings?limit=50&offset=50',
+      expect.objectContaining({ method: 'GET' }),
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Загружено ещё 50 записей')
+    expect(screen.getByRole('button', { name: 'Показать ещё' })).toHaveFocus()
+
+    await user.click(screen.getByRole('button', { name: 'Показать ещё' }))
+
+    await waitFor(() =>
+      expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(120),
+    )
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      3,
+      '/api/bookings?limit=50&offset=100',
+      expect.objectContaining({ method: 'GET' }),
+    )
+    expect(screen.queryByText('Показано 120 из 120')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Показать ещё' })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Загружено ещё 20 записей')
+  })
+
+  it('ADM-06: не обновляет список по таймеру и фокусу, запись исчезает после «Обновить»', async () => {
+    const startedBooking = makeBooking(0)
+    const upcomingBooking = makeBooking(1)
+    const fetchMock = vi.fn()
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        items: [startedBooking, upcomingBooking],
+        total: 2,
+        limit: 50,
+        offset: 0,
+        timezone: 'Europe/Moscow',
+      }),
+    )
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        items: [upcomingBooking],
+        total: 1,
+        limit: 50,
+        offset: 0,
+        timezone: 'Europe/Moscow',
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderAdmin()
+
+    expect(await screen.findByText('Гость 0')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    vi.useFakeTimers()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000)
+    })
+    act(() => {
+      window.dispatchEvent(new Event('focus'))
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    vi.useRealTimers()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Гость 0')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Обновить' }))
+
+    await waitFor(() => expect(screen.queryByText('Гость 0')).not.toBeInTheDocument())
+    expect(screen.getByText('Гость 1')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('ADM-07: ссылка в шапке называется «Предстоящие записи»', async () => {
