@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import type { SlotDay, SlotsResponse } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import { getSlots } from '../api/client'
 import { BookingCalendar } from '../components/BookingCalendar'
 import { ScheduleSkeleton } from '../components/ScheduleSkeleton'
@@ -8,6 +8,9 @@ import { SlotsPanel } from '../components/SlotsPanel'
 import { useBookingFlow } from '../lib/bookingFlow'
 import { formatDateRu, formatTime } from '../lib/date'
 import styles from './BookingPage.module.css'
+
+type SlotDay = components['schemas']['SlotDay']
+type SlotsResponse = components['schemas']['SlotsResponse']
 
 type ScheduleState =
   | { status: 'loading' }

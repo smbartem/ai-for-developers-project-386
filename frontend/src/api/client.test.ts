@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type {
-  Booking,
-  BookingsResponse,
-  CreateBookingRequest,
-  SlotsResponse,
-} from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import { createBooking, getBookings, getSlots } from './client'
 import { ApiError, NetworkError } from './errors'
+
+type Booking = components['schemas']['Booking']
+type BookingsResponse = components['schemas']['BookingsResponse']
+type CreateBookingRequest = components['schemas']['CreateBookingRequest']
+type SlotsResponse = components['schemas']['SlotsResponse']
 
 afterEach(() => {
   vi.unstubAllGlobals()

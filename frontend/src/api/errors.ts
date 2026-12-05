@@ -1,4 +1,6 @@
-import type { ErrorCode } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
+
+type ErrorCode = components['schemas']['ErrorCode']
 
 /** Код ошибки из контракта либо запасной код для нераспознанного ответа. */
 export type ApiErrorCode = ErrorCode | 'UNKNOWN_ERROR'

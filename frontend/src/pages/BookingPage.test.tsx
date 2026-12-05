@@ -1,10 +1,14 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SlotDay, SlotStatus, SlotsResponse } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import { AppRoutes } from '../AppRoutes'
 import { LocationProbe } from '../test/LocationProbe'
 import { renderWithRouter } from '../test/renderWithRouter'
+
+type SlotDay = components['schemas']['SlotDay']
+type SlotStatus = components['schemas']['SlotStatus']
+type SlotsResponse = components['schemas']['SlotsResponse']
 
 beforeEach(() => {
   // 01:00 MSK 26 февраля — в UTC ещё 25 февраля, поэтому проверяем московскую дату.

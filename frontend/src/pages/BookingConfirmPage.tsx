@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import type { Slot, SlotDay, SlotsResponse } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import { createBooking, getSlots } from '../api/client'
 import { ApiError } from '../api/errors'
 import { useBookingFlow } from '../lib/bookingFlow'
@@ -14,6 +14,10 @@ import {
 import { formatDateRu, formatSlotRange } from '../lib/date'
 import { ROUTES } from '../routes'
 import styles from './BookingConfirmPage.module.css'
+
+type Slot = components['schemas']['Slot']
+type SlotDay = components['schemas']['SlotDay']
+type SlotsResponse = components['schemas']['SlotsResponse']
 
 type ScheduleState =
   | { status: 'loading' }

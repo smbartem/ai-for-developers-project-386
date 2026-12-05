@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { SlotDay } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import {
   MONTHS_NOMINATIVE,
   WEEKDAY_HEADERS,
@@ -13,6 +13,8 @@ import {
   type CalendarMonth,
 } from '../lib/calendar'
 import styles from './BookingCalendar.module.css'
+
+type SlotDay = components['schemas']['SlotDay']
 
 interface BookingCalendarProps {
   days: readonly SlotDay[]

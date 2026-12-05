@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
 import { Outlet } from 'react-router'
-import type { Booking } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import {
   BookingFlowContext,
   EMPTY_BOOKING_DRAFT,
   type BookingFlowDraft,
   type BookingFlowValue,
 } from '../lib/bookingFlow'
+
+type Booking = components['schemas']['Booking']
 
 /** Держит состояние потока записи общим для /booking, /booking/confirm и /booking/success. */
 export function BookingFlowLayout() {

@@ -1,12 +1,11 @@
-import type {
-  Booking,
-  BookingsResponse,
-  CreateBookingRequest,
-  ErrorCode,
-  operations,
-  SlotsResponse,
-} from '../../../types/api-types'
+import type { components, operations } from '../../../types/api.js'
 import { ApiError, NetworkError } from './errors'
+
+type Booking = components['schemas']['Booking']
+type BookingsResponse = components['schemas']['BookingsResponse']
+type CreateBookingRequest = components['schemas']['CreateBookingRequest']
+type ErrorCode = components['schemas']['ErrorCode']
+type SlotsResponse = components['schemas']['SlotsResponse']
 
 export type BookingsQuery = NonNullable<operations['Bookings_list']['parameters']['query']>
 

@@ -1,8 +1,10 @@
 import { useNavigate } from 'react-router'
-import type { Slot } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import { formatDayMonthRu, formatSlotRange } from '../lib/date'
 import { formatTimezoneLabel } from '../lib/timezone'
 import styles from './SlotsPanel.module.css'
+
+type Slot = components['schemas']['Slot']
 
 interface SlotsPanelProps {
   date: string

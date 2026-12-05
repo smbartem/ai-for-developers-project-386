@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import type { SlotsResponse } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import { getSlots } from '../api/client'
 import { useBookingFlow } from '../lib/bookingFlow'
 import { formatDateInTimeZone, formatDateRu, formatSlotRange } from '../lib/date'
 import { ROUTES } from '../routes'
 import styles from './BookingSuccessPage.module.css'
+
+type SlotsResponse = components['schemas']['SlotsResponse']
 
 type ScheduleState =
   | { status: 'loading' }

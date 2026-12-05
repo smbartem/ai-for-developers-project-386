@@ -1,6 +1,8 @@
-import type { Booking } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import { formatCreatedAt, formatSlotDateTime } from '../lib/date'
 import styles from './BookingCard.module.css'
+
+type Booking = components['schemas']['Booking']
 
 interface BookingCardProps {
   booking: Booking

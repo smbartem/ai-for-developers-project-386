@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import type { Booking } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import { getBookings } from '../api/client'
 import { BookingCard } from '../components/BookingCard'
 import { BookingsSkeleton } from '../components/BookingsSkeleton'
 import { formatTimezoneLabel } from '../lib/timezone'
 import { ROUTES } from '../routes'
 import styles from './AdminPage.module.css'
+
+type Booking = components['schemas']['Booking']
 
 type BookingsState =
   | { status: 'loading' }
