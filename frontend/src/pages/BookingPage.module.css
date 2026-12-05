@@ -118,6 +118,12 @@
   background: var(--color-accent-strong-hover);
 }
 
+@media (min-width: 960px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 959px) {
   .booking {
     padding-bottom: 5.5rem;
@@ -125,5 +131,11 @@
 
   .columns {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .column {
+    padding: 1rem 0.5rem;
   }
 }

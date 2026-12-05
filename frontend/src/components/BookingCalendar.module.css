@@ -76,6 +76,13 @@
   cursor: pointer;
 }
 
+@media (max-width: 640px) {
+  .cell {
+    padding-right: 0;
+    padding-left: 0;
+  }
+}
+
 .day:hover:not(:disabled) {
   border-color: var(--color-accent-soft-border);
   background: var(--color-accent-soft);

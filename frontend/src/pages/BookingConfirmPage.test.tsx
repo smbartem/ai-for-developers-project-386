@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -101,6 +102,20 @@ describe('Подтверждение и успех', () => {
     expect(screen.getByRole('button', { name: 'Изменить' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Подтвердить запись' })).toBeInTheDocument()
     expect(currentLocation()).toHaveTextContent('/booking/confirm?date=2026-12-07')
+  })
+
+  it('UI-08: в StrictMode подтверждение не зависает на загрузке', async () => {
+    const { fetchMock } = stubBookingApi()
+    renderWithRouter(
+      <StrictMode>
+        <AppRoutes />
+      </StrictMode>,
+      CONFIRM_PATH,
+    )
+
+    expect(await screen.findByLabelText('Имя')).toBeInTheDocument()
+    expect(screen.queryByText('Загружаем расписание')).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method !== 'POST')).toHaveLength(1)
   })
 
   it('UI-08: занятый слот возвращает на /booking с выбранной датой и баннером', async () => {
