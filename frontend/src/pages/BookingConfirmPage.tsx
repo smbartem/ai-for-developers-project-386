@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import type { components } from '../../../types/api.js'
-import { createBooking, getSlots } from '../api/client'
+import { createBooking } from '../api/client'
 import { ApiError } from '../api/errors'
 import { useBookingFlow } from '../lib/bookingFlow'
 import {
@@ -12,17 +12,13 @@ import {
   type GuestErrors,
 } from '../lib/bookingValidation'
 import { formatDateRu, formatSlotRange } from '../lib/date'
+import { useSlots } from '../lib/useSlots'
 import { ROUTES } from '../routes'
 import styles from './BookingConfirmPage.module.css'
 
 type Slot = components['schemas']['Slot']
 type SlotDay = components['schemas']['SlotDay']
 type SlotsResponse = components['schemas']['SlotsResponse']
-
-type ScheduleState =
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'ready'; data: SlotsResponse }
 
 const LOAD_ERROR_MESSAGE =
   'Не удалось загрузить расписание. Проверьте соединение и попробуйте ещё раз.'
@@ -44,40 +40,14 @@ export function BookingConfirmPage() {
   const nameRef = useRef<HTMLInputElement>(null)
   const emailRef = useRef<HTMLInputElement>(null)
   const formNoticeRef = useRef<HTMLDivElement>(null)
-  const [schedule, setSchedule] = useState<ScheduleState>({ status: 'loading' })
-  const [requestVersion, setRequestVersion] = useState(0)
+  const { state: schedule, reload } = useSlots()
   const [errors, setErrors] = useState<GuestErrors>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [formNotice, setFormNotice] = useState<string | null>(null)
-  const slotsRequest = useRef<{ version: number; promise: Promise<SlotsResponse> } | null>(null)
 
   const date = searchParams.get('date')
   const startsAt = searchParams.get('startsAt')
-
-  useEffect(() => {
-    let isActive = true
-
-    if (slotsRequest.current?.version !== requestVersion) {
-      slotsRequest.current = { version: requestVersion, promise: getSlots() }
-    }
-
-    slotsRequest.current.promise
-      .then((data) => {
-        if (isActive) {
-          setSchedule({ status: 'ready', data })
-        }
-      })
-      .catch(() => {
-        if (isActive) {
-          setSchedule({ status: 'error' })
-        }
-      })
-
-    return () => {
-      isActive = false
-    }
-  }, [requestVersion])
 
   useEffect(() => {
     headingRef.current?.focus()
@@ -127,8 +97,7 @@ export function BookingConfirmPage() {
   })()
 
   function retry() {
-    setSchedule({ status: 'loading' })
-    setRequestVersion((version) => version + 1)
+    reload()
   }
 
   function validateField(field: keyof GuestErrors) {

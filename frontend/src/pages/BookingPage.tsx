@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type { components } from '../../../types/api.js'
-import { getSlots } from '../api/client'
 import { BookingCalendar } from '../components/BookingCalendar'
 import { ScheduleSkeleton } from '../components/ScheduleSkeleton'
 import { SlotsPanel } from '../components/SlotsPanel'
@@ -9,14 +8,10 @@ import { useBookingFlow } from '../lib/bookingFlow'
 import { formatDateRu, formatTime } from '../lib/date'
 import { countAvailableSlots } from '../lib/slots'
 import { DEFAULT_TIME_ZONE } from '../lib/timezone'
+import { useSlots } from '../lib/useSlots'
 import styles from './BookingPage.module.css'
 
 type SlotsResponse = components['schemas']['SlotsResponse']
-
-type ScheduleState =
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'ready'; data: SlotsResponse }
 
 const LOAD_ERROR_MESSAGE =
   'Не удалось загрузить расписание. Проверьте соединение и попробуйте ещё раз.'
@@ -39,9 +34,7 @@ function haveSameSearchParams(left: URLSearchParams, right: URLSearchParams): bo
 export function BookingPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { notice, clearNotice } = useBookingFlow()
-  const [schedule, setSchedule] = useState<ScheduleState>({ status: 'loading' })
-  const [requestVersion, setRequestVersion] = useState(0)
-  const handledRequestVersion = useRef<number | null>(null)
+  const { state: schedule, reload } = useSlots()
   const resolvedData = useRef<SlotsResponse | null>(null)
   const noticeRef = useRef<HTMLParagraphElement>(null)
 
@@ -55,23 +48,6 @@ export function BookingPage() {
       noticeRef.current?.focus()
     }
   }, [notice])
-
-  useEffect(() => {
-    if (handledRequestVersion.current === requestVersion) {
-      return
-    }
-
-    handledRequestVersion.current = requestVersion
-    setSchedule({ status: 'loading' })
-
-    getSlots()
-      .then((data) => {
-        setSchedule({ status: 'ready', data })
-      })
-      .catch(() => {
-        setSchedule({ status: 'error' })
-      })
-  }, [requestVersion])
 
   useEffect(() => {
     if (schedule.status !== 'ready' || resolvedData.current === schedule.data) {
@@ -139,7 +115,7 @@ export function BookingPage() {
     schedule.data.days.every((day) => countAvailableSlots(day) === 0)
 
   function retry() {
-    setRequestVersion((version) => version + 1)
+    reload()
   }
 
   function selectDate(date: string) {

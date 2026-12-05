@@ -1,54 +1,22 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { Navigate, useNavigate } from 'react-router'
-import type { components } from '../../../types/api.js'
-import { getSlots } from '../api/client'
 import { useBookingFlow } from '../lib/bookingFlow'
 import { formatDateInTimeZone, formatDateRu, formatSlotRange } from '../lib/date'
 import { countAvailableSlots } from '../lib/slots'
 import { DEFAULT_TIME_ZONE } from '../lib/timezone'
+import { useSlots } from '../lib/useSlots'
 import { ROUTES } from '../routes'
 import styles from './BookingSuccessPage.module.css'
-
-type SlotsResponse = components['schemas']['SlotsResponse']
-
-type ScheduleState =
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'ready'; data: SlotsResponse }
 
 export function BookingSuccessPage() {
   const navigate = useNavigate()
   const { booking, reset } = useBookingFlow()
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const [schedule, setSchedule] = useState<ScheduleState>({ status: 'loading' })
+  const { state: schedule } = useSlots({ enabled: booking !== null })
 
   useEffect(() => {
     headingRef.current?.focus()
   }, [])
-
-  useEffect(() => {
-    if (booking === null) {
-      return
-    }
-
-    let isActive = true
-
-    getSlots()
-      .then((data) => {
-        if (isActive) {
-          setSchedule({ status: 'ready', data })
-        }
-      })
-      .catch(() => {
-        if (isActive) {
-          setSchedule({ status: 'error' })
-        }
-      })
-
-    return () => {
-      isActive = false
-    }
-  }, [booking])
 
   if (booking === null) {
     return <Navigate to={ROUTES.booking} replace />
