@@ -7,6 +7,7 @@ import { migrate } from './db/migrations.js'
 import { ApiError, internalError, notFound, toErrorResponse } from './errors.js'
 import { bookingRoutes } from './routes/bookings.js'
 import { healthRoutes } from './routes/health.js'
+import { slotsRoutes } from './routes/slots.js'
 
 export type BuildAppOptions = Pick<FastifyServerOptions, 'logger'> & {
   now?: () => number
@@ -78,6 +79,7 @@ export async function buildApp({
 
     await app.register(bookingRoutes, { prefix: '/api' })
     await app.register(healthRoutes, { prefix: '/api' })
+    await app.register(slotsRoutes, { prefix: '/api' })
 
     return app
   } catch (error) {
