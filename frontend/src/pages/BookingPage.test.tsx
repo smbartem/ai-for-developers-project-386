@@ -161,7 +161,7 @@ describe('Страница записи', () => {
     )
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method !== 'POST')).toHaveLength(1)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('UI-07: показывает skeleton и aria-busy, пока расписание загружается', async () => {
