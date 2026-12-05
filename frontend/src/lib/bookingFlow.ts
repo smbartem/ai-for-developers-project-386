@@ -1,0 +1,31 @@
+import { createContext, useContext } from 'react'
+import type { Booking } from '../../../types/api-types'
+
+export interface BookingFlowDraft {
+  guestName: string
+  guestEmail: string
+}
+
+export interface BookingFlowValue {
+  /** Черновик имени и email; переживает переходы между шагами. */
+  draft: BookingFlowDraft
+  /** Успешная Запись; экран успеха рендерится только из неё. */
+  booking: Booking | null
+  updateDraft: (patch: Partial<BookingFlowDraft>) => void
+  setBooking: (booking: Booking) => void
+  reset: () => void
+}
+
+export const EMPTY_BOOKING_DRAFT: BookingFlowDraft = { guestName: '', guestEmail: '' }
+
+export const BookingFlowContext = createContext<BookingFlowValue | null>(null)
+
+export function useBookingFlow(): BookingFlowValue {
+  const value = useContext(BookingFlowContext)
+
+  if (value === null) {
+    throw new Error('useBookingFlow используется вне BookingFlowLayout')
+  }
+
+  return value
+}

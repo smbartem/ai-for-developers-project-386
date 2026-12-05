@@ -15,7 +15,14 @@ export function Layout() {
     }
 
     previousPathname.current = pathname
-    mainRef.current?.focus()
+    const main = mainRef.current
+
+    // Страницы шагов сами переводят фокус на свой заголовок — не перебиваем его.
+    if (main !== null && main.contains(document.activeElement)) {
+      return
+    }
+
+    main?.focus()
   }, [pathname])
 
   return (
