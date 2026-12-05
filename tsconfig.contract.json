@@ -9,5 +9,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["types/**/*.ts", "types/**/*.d.ts"]
+  "include": ["types/api.d.ts"]
 }

@@ -1,5 +1,5 @@
 import { getBookingWindow } from './booking-window.js'
-import { getDaySlots, WORKDAY_END_HOUR, WORKDAY_START_HOUR } from './slot-grid.js'
+import { getDaySlots, WORKDAY_END_MINUTES, WORKDAY_START_MINUTES } from './slot-grid.js'
 import { startOfMoscowDay, toMoscowDay } from './time.js'
 
 export interface Interval {
@@ -87,10 +87,7 @@ export function getSlotUnavailabilityReason(
 
   const minutesFromDayStart = (startsAt - startOfMoscowDay(day)) / MINUTE_MS
 
-  if (
-    minutesFromDayStart < WORKDAY_START_HOUR * 60 ||
-    minutesFromDayStart >= WORKDAY_END_HOUR * 60
-  ) {
+  if (minutesFromDayStart < WORKDAY_START_MINUTES || minutesFromDayStart >= WORKDAY_END_MINUTES) {
     return 'outside_hours'
   }
 

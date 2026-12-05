@@ -1,9 +1,12 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BookingsResponse, SlotsResponse } from '../../types/api-types'
+import type { components } from '../../types/api.js'
 import { renderWithRouter } from './test/renderWithRouter'
 import { AppRoutes } from './AppRoutes'
+
+type BookingsResponse = components['schemas']['BookingsResponse']
+type SlotsResponse = components['schemas']['SlotsResponse']
 
 afterEach(() => {
   vi.unstubAllGlobals()

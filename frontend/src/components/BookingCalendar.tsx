@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { SlotDay } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import {
   MONTHS_NOMINATIVE,
   WEEKDAY_HEADERS,
@@ -12,17 +12,16 @@ import {
   todayInTimeZone,
   type CalendarMonth,
 } from '../lib/calendar'
+import { countAvailableSlots } from '../lib/slots'
 import styles from './BookingCalendar.module.css'
+
+type SlotDay = components['schemas']['SlotDay']
 
 interface BookingCalendarProps {
   days: readonly SlotDay[]
   timezone: string
   selectedDate: string
   onSelectDate: (date: string) => void
-}
-
-function countAvailableSlots(day: SlotDay): number {
-  return day.slots.filter((slot) => slot.status === 'available').length
 }
 
 function monthHasWindowDays(days: readonly SlotDay[], month: CalendarMonth): boolean {

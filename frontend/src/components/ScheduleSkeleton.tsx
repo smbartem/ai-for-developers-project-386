@@ -2,13 +2,11 @@ import styles from './ScheduleSkeleton.module.css'
 
 interface ScheduleSkeletonProps {
   lines?: number
-  /** Подсказка для тестов и отладки: какой блок расписания скелетонизируется. */
-  kind: 'calendar' | 'slots'
 }
 
-export function ScheduleSkeleton({ lines = 6, kind }: ScheduleSkeletonProps) {
+export function ScheduleSkeleton({ lines = 6 }: ScheduleSkeletonProps) {
   return (
-    <div className={styles.skeleton} data-skeleton={kind} aria-hidden="true">
+    <div className={styles.skeleton} data-skeleton="schedule" aria-hidden="true">
       {Array.from({ length: lines }, (_, index) => (
         <span key={index} className={styles.line} />
       ))}

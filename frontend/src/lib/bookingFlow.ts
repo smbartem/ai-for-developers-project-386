@@ -1,5 +1,7 @@
 import { createContext, useContext } from 'react'
-import type { Booking } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
+
+type Booking = components['schemas']['Booking']
 
 export interface BookingFlowDraft {
   guestName: string

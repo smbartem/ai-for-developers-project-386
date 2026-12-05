@@ -1,7 +1,19 @@
 import { isAbsolute, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-import { loadConfig } from './config.js'
+import { loadConfig, OWNER_PROFILE } from './config.js'
+
+describe('Профиль Владельца', () => {
+  it('хранит параметры календаря в конфигурации бэкенда', () => {
+    expect(OWNER_PROFILE).toEqual({
+      displayName: 'Владелец',
+      timezone: 'Europe/Moscow',
+      workdayStart: { hour: 9, minute: 0 },
+      workdayEnd: { hour: 18, minute: 0 },
+      bookingWindowDays: 14,
+    })
+  })
+})
 
 describe('Конфигурация базы данных', () => {
   it('по умолчанию хранит файл в каталоге данных бэкенда', () => {

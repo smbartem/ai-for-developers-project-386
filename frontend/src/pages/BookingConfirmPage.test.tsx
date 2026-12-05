@@ -2,10 +2,15 @@ import { StrictMode } from 'react'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Booking, SlotDay, SlotStatus, SlotsResponse } from '../../../types/api-types'
+import type { components } from '../../../types/api.js'
 import { AppRoutes } from '../AppRoutes'
 import { LocationProbe } from '../test/LocationProbe'
 import { renderWithRouter } from '../test/renderWithRouter'
+
+type Booking = components['schemas']['Booking']
+type SlotDay = components['schemas']['SlotDay']
+type SlotStatus = components['schemas']['SlotStatus']
+type SlotsResponse = components['schemas']['SlotsResponse']
 
 const CONFIRM_PATH = '/booking/confirm?date=2026-12-07&startsAt=2026-12-07T06:00:00.000Z'
 
@@ -211,6 +216,7 @@ describe('Подтверждение и успех', () => {
 
   it.each([
     ['пустой', '   ', 'Укажите email.'],
+    ['короче 3 символов', 'ab', 'Укажите корректный email.'],
     ['некорректный', 'ivan@example', 'Укажите корректный email.'],
     ['слишком длинный', `${'a'.repeat(250)}@ex.com`, 'Email слишком длинный.'],
   ])('UI-09: %s email показывает ошибку на blur', async (_label, value, message) => {
@@ -379,6 +385,78 @@ describe('Подтверждение и успех', () => {
     expect(await screen.findByText('Запись подтверждена. До встречи!')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Записаться ещё' })).toBeInTheDocument()
     expect(screen.queryByText(/бронь|бронирован/i)).not.toBeInTheDocument()
+  })
+
+  it('UI-10: 400 с неизвестным полем показывает его сообщение баннером и фокусирует', async () => {
+    const details = { startsAt: 'Сервер: выберите другое время.' }
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return errorResponse(400, 'VALIDATION_FAILED', 'Проверьте поля формы.', details)
+      }
+
+      return new Response(JSON.stringify(slotsResponse))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderBooking()
+
+    await screen.findByRole('heading', { level: 1, name: 'Подтверждение записи' })
+    await user.type(screen.getByLabelText('Имя'), 'Иван')
+    await user.type(screen.getByLabelText('Email'), 'ivan@example.com')
+    await user.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    const banner = await screen.findByRole('alert')
+    expect(banner).toHaveTextContent(details.startsAt)
+    expect(banner).toHaveFocus()
+    expect(screen.queryByText('Не удалось отправить. Попробуйте ещё раз.')).not.toBeInTheDocument()
+    expect(currentLocation()).toHaveTextContent('/booking/confirm?date=2026-12-07')
+  })
+
+  it('UI-10: 400 раскладывает известные details по полям и показывает неизвестные баннером', async () => {
+    const details = {
+      guestName: 'Сервер: укажите имя.',
+      startsAt: 'Сервер: выберите другое время.',
+    }
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return errorResponse(400, 'VALIDATION_FAILED', 'Проверьте поля формы.', details)
+      }
+
+      return new Response(JSON.stringify(slotsResponse))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderBooking()
+
+    await screen.findByRole('heading', { level: 1, name: 'Подтверждение записи' })
+    const name = screen.getByLabelText('Имя')
+    await user.type(name, 'Иван')
+    await user.type(screen.getByLabelText('Email'), 'ivan@example.com')
+    await user.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(await screen.findByText(details.guestName)).toBeInTheDocument()
+    expect(screen.getByText(details.startsAt)).toBeInTheDocument()
+    expect(name).toHaveFocus()
+  })
+
+  it('UI-07: после ошибки загрузки aria-busy сбрасывается', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    renderBooking()
+
+    const page = screen.getByRole('region', { name: 'Подтверждение записи' })
+    expect(
+      await screen.findByText(
+        'Не удалось загрузить расписание. Проверьте соединение и попробуйте ещё раз.',
+      ),
+    ).toBeInTheDocument()
+    expect(page).toHaveAttribute('aria-busy', 'false')
   })
 
   it('UI-10: 400 раскладывает details по обоим полям, сохраняет значения и фокусирует имя', async () => {

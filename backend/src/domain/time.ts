@@ -1,4 +1,6 @@
-export const MOSCOW_TIME_ZONE = 'Europe/Moscow'
+import { OWNER_PROFILE } from '../config.js'
+
+export const MOSCOW_TIME_ZONE = OWNER_PROFILE.timezone
 
 const moscowDateFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: MOSCOW_TIME_ZONE,
