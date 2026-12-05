@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -148,6 +149,19 @@ describe('Страница записи', () => {
     })
     expect(screen.getByText('7 декабря 2026')).toBeInTheDocument()
     expect(screen.getByText('2 сл.')).toBeInTheDocument()
+  })
+
+  it('UI-01: в StrictMode страница не зависает и делает один запрос', async () => {
+    const fetchMock = stubSlotsFetch()
+    renderWithRouter(
+      <StrictMode>
+        <AppRoutes />
+      </StrictMode>,
+      '/booking',
+    )
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method !== 'POST')).toHaveLength(1)
   })
 
   it('UI-07: показывает skeleton и aria-busy, пока расписание загружается', async () => {
