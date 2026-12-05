@@ -31,6 +31,10 @@ export function validateGuestEmail(value: string): string | undefined {
     return 'Укажите email.'
   }
 
+  if (email.length < 3) {
+    return 'Укажите корректный email.'
+  }
+
   if (email.length > 254) {
     return 'Email слишком длинный.'
   }

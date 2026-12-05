@@ -43,11 +43,13 @@ export function BookingConfirmPage() {
   const headingRef = useRef<HTMLHeadingElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const emailRef = useRef<HTMLInputElement>(null)
+  const formNoticeRef = useRef<HTMLDivElement>(null)
   const [schedule, setSchedule] = useState<ScheduleState>({ status: 'loading' })
   const [requestVersion, setRequestVersion] = useState(0)
   const [errors, setErrors] = useState<GuestErrors>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [formNotice, setFormNotice] = useState<string | null>(null)
   const slotsRequest = useRef<{ version: number; promise: Promise<SlotsResponse> } | null>(null)
 
   const date = searchParams.get('date')
@@ -80,6 +82,12 @@ export function BookingConfirmPage() {
   useEffect(() => {
     headingRef.current?.focus()
   }, [])
+
+  useEffect(() => {
+    if (formNotice !== null && errors.guestName === undefined && errors.guestEmail === undefined) {
+      formNoticeRef.current?.focus()
+    }
+  }, [formNotice, errors])
 
   useEffect(() => {
     if (schedule.status !== 'ready') {
@@ -117,7 +125,6 @@ export function BookingConfirmPage() {
 
     return day === undefined || slot === undefined ? null : { data: schedule.data, date, slot }
   })()
-  const isReady = readyView !== null
 
   function retry() {
     setSchedule({ status: 'loading' })
@@ -145,11 +152,13 @@ export function BookingConfirmPage() {
 
   function changeName(guestName: string) {
     updateDraft({ guestName })
+    setFormNotice(null)
     setErrors((current) => ({ ...current, guestName: undefined }))
   }
 
   function changeEmail(guestEmail: string) {
     updateDraft({ guestEmail })
+    setFormNotice(null)
     setErrors((current) => ({ ...current, guestEmail: undefined }))
   }
 
@@ -172,6 +181,7 @@ export function BookingConfirmPage() {
     const guestEmail = draft.guestEmail.trim()
 
     setSubmitError(null)
+    setFormNotice(null)
     setIsSubmitting(true)
 
     createBooking({ startsAt: slotStartsAt, guestName, guestEmail })
@@ -186,19 +196,22 @@ export function BookingConfirmPage() {
         if (error instanceof ApiError) {
           if (error.status === 400 && error.details !== undefined) {
             const serverErrors: GuestErrors = {}
+            const otherMessages: string[] = []
 
-            if (error.details.guestName !== undefined) {
-              serverErrors.guestName = error.details.guestName
+            for (const [field, message] of Object.entries(error.details)) {
+              if (field === 'guestName') {
+                serverErrors.guestName = message
+              } else if (field === 'guestEmail') {
+                serverErrors.guestEmail = message
+              } else {
+                otherMessages.push(message)
+              }
             }
 
-            if (error.details.guestEmail !== undefined) {
-              serverErrors.guestEmail = error.details.guestEmail
-            }
-
-            if (focusFirstInvalid(serverErrors)) {
-              setErrors(serverErrors)
-              return
-            }
+            setErrors(serverErrors)
+            setFormNotice(otherMessages.length === 0 ? null : otherMessages.join(' '))
+            focusFirstInvalid(serverErrors)
+            return
           }
 
           if (error.status === 409 || error.status === 422) {
@@ -239,7 +252,11 @@ export function BookingConfirmPage() {
   }
 
   return (
-    <section className={styles.confirm} aria-labelledby="confirm-title" aria-busy={!isReady}>
+    <section
+      className={styles.confirm}
+      aria-labelledby="confirm-title"
+      aria-busy={schedule.status === 'loading'}
+    >
       <h1 id="confirm-title" ref={headingRef} className={styles.title} tabIndex={-1}>
         Подтверждение записи
       </h1>
@@ -284,6 +301,12 @@ export function BookingConfirmPage() {
           </section>
 
           <form className={styles.form} noValidate onSubmit={handleSubmit}>
+            {formNotice === null ? null : (
+              <div ref={formNoticeRef} className={styles.alert} role="alert" tabIndex={-1}>
+                <p className={styles.alertText}>{formNotice}</p>
+              </div>
+            )}
+
             {submitError === null ? null : (
               <div className={styles.alert} role="alert">
                 <p className={styles.alertText}>{submitError}</p>
