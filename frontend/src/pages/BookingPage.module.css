@@ -78,12 +78,6 @@
   color: var(--color-muted);
 }
 
-.calendarCount {
-  margin: 1rem 0 0;
-  color: var(--color-heading);
-  font-weight: 700;
-}
-
 .errorCard {
   margin-top: 1.5rem;
   padding: 1.5rem;

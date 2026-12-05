@@ -1,12 +1,18 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SlotDay, SlotStatus, SlotsResponse } from '../../../types/api-types'
 import { AppRoutes } from '../AppRoutes'
 import { LocationProbe } from '../test/LocationProbe'
 import { renderWithRouter } from '../test/renderWithRouter'
 
+beforeEach(() => {
+  // 01:00 MSK 26 февраля — в UTC ещё 25 февраля, поэтому проверяем московскую дату.
+  vi.setSystemTime(new Date('2026-02-25T22:00:00.000Z'))
+})
+
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -34,6 +40,34 @@ const slotsResponse: SlotsResponse = {
     createDay('2026-12-08', ['taken', 'available']),
     createDay('2026-12-09', ['available']),
   ],
+}
+
+function createWindowDays(
+  startDate: string,
+  count: number,
+  availableByDate: Readonly<Record<string, number>> = {},
+): SlotDay[] {
+  const start = Date.parse(`${startDate}T00:00:00.000Z`)
+
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(start + index * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const available = availableByDate[date] ?? 18
+    const statuses = Array.from(
+      { length: 18 },
+      (_, slotIndex): SlotStatus => (slotIndex < available ? 'available' : 'taken'),
+    )
+
+    return createDay(date, statuses)
+  })
+}
+
+// Окно 27 февраля — 12 марта пересекает границу месяца.
+const monthResponse: SlotsResponse = {
+  timezone: 'Europe/Moscow',
+  days: createWindowDays('2026-02-27', 14, {
+    '2026-02-27': 3,
+    '2026-03-12': 0,
+  }),
 }
 
 const loadErrorMessage =
@@ -201,5 +235,133 @@ describe('Страница записи', () => {
     expect(screen.queryByText(/Эта дата недоступна/)).not.toBeInTheDocument()
     expect(screen.getByText('8 декабря 2026')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('UI-02: календарь — таблица Пн–Вс со всем месяцем и днями соседних месяцев', async () => {
+    stubSlotsFetch(monthResponse)
+    renderBooking('/booking?date=2026-02-27')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+
+    const table = await screen.findByRole('table', { name: /Февраль 2026/ })
+    expect(table.querySelector('caption')).toHaveTextContent('Февраль 2026')
+
+    for (const weekday of ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']) {
+      expect(within(table).getByRole('columnheader', { name: weekday })).toBeInTheDocument()
+    }
+
+    expect(
+      within(table).getByRole('button', { name: /^1 февраля, воскресенье/ }),
+    ).toBeInTheDocument()
+    expect(within(table).getByRole('button', { name: /^28 февраля, суббота/ })).toBeInTheDocument()
+    expect(
+      within(table).getByRole('button', { name: '26 января, понедельник, недоступно' }),
+    ).toBeDisabled()
+    expect(
+      within(table).getByRole('button', {
+        name: '1 марта, воскресенье, 18 свободных слотов',
+      }),
+    ).toBeEnabled()
+  })
+
+  it('UI-02: сегодня подписано и недоступно, выходные не выделены, у дней окна есть «N сл.»', async () => {
+    stubSlotsFetch(monthResponse)
+    renderBooking('/booking?date=2026-02-27')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+    const table = await screen.findByRole('table', { name: /Февраль 2026/ })
+
+    const today = within(table).getByRole('button', {
+      name: '26 февраля, четверг, сегодня, недоступно',
+    })
+    expect(today).toBeDisabled()
+    expect(today).toHaveAttribute('aria-current', 'date')
+    expect(today).toHaveTextContent('сегодня')
+
+    const availableDay = within(table).getByRole('button', {
+      name: '27 февраля, пятница, 3 свободных слота',
+    })
+    expect(availableDay).toBeEnabled()
+    expect(availableDay).toHaveTextContent('3 сл.')
+    expect(availableDay).toHaveAttribute('aria-pressed', 'true')
+
+    expect(within(table).getByRole('button', { name: /^28 февраля, суббота/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+    expect(within(table).getByRole('button', { name: /^28 февраля, суббота/ })).toHaveTextContent(
+      '18 сл.',
+    )
+  })
+
+  it('UI-02: стрелки переключают месяц и неактивны, если в соседнем месяце нет дней окна', async () => {
+    const fetchMock = stubSlotsFetch(monthResponse)
+    const user = userEvent.setup()
+    renderBooking('/booking?date=2026-02-27')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+
+    const previous = screen.getByRole('button', { name: 'Предыдущий месяц' })
+    const next = screen.getByRole('button', { name: 'Следующий месяц' })
+    expect(previous).toBeDisabled()
+    expect(next).toBeEnabled()
+
+    await user.click(next)
+
+    const march = screen.getByRole('table', { name: /Март 2026/ })
+    expect(
+      within(march).getByRole('button', { name: '12 марта, четверг, 0 свободных слотов' }),
+    ).toBeEnabled()
+    expect(
+      within(march).getByRole('button', { name: '13 марта, пятница, недоступно' }),
+    ).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Предыдущий месяц' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Следующий месяц' })).toBeDisabled()
+
+    expect(currentLocation()).toHaveTextContent('/booking?date=2026-02-27')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Предыдущий месяц' }))
+
+    expect(screen.getByRole('table', { name: /Февраль 2026/ })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('UI-02: клик по дню выбирает его, сбрасывает слот и не делает запрос', async () => {
+    const fetchMock = stubSlotsFetch(monthResponse)
+    const user = userEvent.setup()
+    renderBooking('/booking?date=2026-02-27&startsAt=2026-02-27T06:00:00.000Z')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+    expect(screen.getByText('09:00')).toBeInTheDocument()
+
+    const table = await screen.findByRole('table', { name: /Февраль 2026/ })
+    await user.click(
+      within(table).getByRole('button', { name: '1 марта, воскресенье, 18 свободных слотов' }),
+    )
+
+    await waitFor(() => {
+      expect(currentLocation()).toHaveTextContent('/booking?date=2026-03-01')
+    })
+    expect(currentLocation()).not.toHaveTextContent('startsAt=')
+    expect(screen.queryByText('09:00')).not.toBeInTheDocument()
+
+    const march = screen.getByRole('table', { name: /Март 2026/ })
+    expect(
+      within(march).getByRole('button', { name: '1 марта, воскресенье, 18 свободных слотов' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('UI-02: календарь показывает месяц выбранной даты', async () => {
+    stubSlotsFetch(monthResponse)
+    renderBooking('/booking?date=2026-03-05')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+
+    const table = await screen.findByRole('table', { name: /Март 2026/ })
+    expect(
+      within(table).getByRole('button', { name: '5 марта, четверг, 18 свободных слотов' }),
+    ).toHaveAttribute('aria-pressed', 'true')
   })
 })
