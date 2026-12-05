@@ -7,6 +7,33 @@ export interface AppConfig {
   databasePath: string
 }
 
+export interface WorkdayTime {
+  readonly hour: number
+  readonly minute: number
+}
+
+/**
+ * Профиль Владельца: параметры календаря, общие для домена, API и фронтенда.
+ *
+ * Профиль не хранится в БД и не попадает в ответы API, кроме публичной
+ * таймзоны расписания.
+ */
+export interface OwnerProfile {
+  readonly displayName: string
+  readonly timezone: string
+  readonly workdayStart: WorkdayTime
+  readonly workdayEnd: WorkdayTime
+  readonly bookingWindowDays: number
+}
+
+export const OWNER_PROFILE: OwnerProfile = {
+  displayName: 'Владелец',
+  timezone: 'Europe/Moscow',
+  workdayStart: { hour: 9, minute: 0 },
+  workdayEnd: { hour: 18, minute: 0 },
+  bookingWindowDays: 14,
+}
+
 const DEFAULT_HOST = '127.0.0.1'
 const DEFAULT_PORT = 3000
 
