@@ -1,4 +1,4 @@
-const MONTHS = [
+export const MONTHS_GENITIVE = [
   'января',
   'февраля',
   'марта',
@@ -16,7 +16,7 @@ const MONTHS = [
 /** Форматирует дату `YYYY-MM-DD` по-русски: `7 декабря 2026`. */
 export function formatDateRu(date: string): string {
   const [year, month, day] = date.split('-')
-  const monthName = month === undefined ? undefined : MONTHS[Number(month) - 1]
+  const monthName = month === undefined ? undefined : MONTHS_GENITIVE[Number(month) - 1]
 
   if (year === undefined || day === undefined || monthName === undefined) {
     return date
