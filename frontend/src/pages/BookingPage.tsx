@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import type { SlotDay, SlotsResponse } from '../../../types/api-types'
 import { getSlots } from '../api/client'
+import { BookingCalendar } from '../components/BookingCalendar'
 import { ScheduleSkeleton } from '../components/ScheduleSkeleton'
 import { formatDateRu, formatTime } from '../lib/date'
 import styles from './BookingPage.module.css'
@@ -127,6 +128,17 @@ export function BookingPage() {
     setRequestVersion((version) => version + 1)
   }
 
+  function selectDate(date: string) {
+    if (date === selectedDate) {
+      return
+    }
+
+    setSelectedDate(date)
+    setSelectedStartsAt(null)
+    setSlotNotice(null)
+    setSearchParams({ date }, { replace: true })
+  }
+
   return (
     <section className={styles.booking} aria-labelledby="booking-title" aria-busy={isLoading}>
       <h1 id="booking-title" className={styles.title}>
@@ -196,13 +208,17 @@ export function BookingPage() {
             </h2>
             {isLoading ? (
               <ScheduleSkeleton kind="calendar" lines={7} />
-            ) : selectedDay === undefined ? (
-              <p className={styles.placeholder}>Нет доступных дней.</p>
+            ) : schedule.status === 'ready' &&
+              selectedDate !== null &&
+              selectedDay !== undefined ? (
+              <BookingCalendar
+                days={schedule.data.days}
+                timezone={schedule.data.timezone}
+                selectedDate={selectedDate}
+                onSelectDate={selectDate}
+              />
             ) : (
-              <>
-                <p className={styles.placeholder}>Календарь появится здесь.</p>
-                <p className={styles.calendarCount}>{countAvailableSlots(selectedDay)} сл.</p>
-              </>
+              <p className={styles.placeholder}>Нет доступных дней.</p>
             )}
           </section>
 
