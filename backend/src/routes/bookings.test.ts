@@ -205,6 +205,28 @@ describe('POST /api/bookings', () => {
     expect(countBookings(app)).toBe(0)
   })
 
+  it('BOOK-07: битый JSON даёт 400 VALIDATION_FAILED с details', async () => {
+    const app = await createTestApp()
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/bookings',
+      headers: { 'content-type': 'application/json' },
+      payload: '{bad json',
+    })
+
+    expect(response.statusCode).toBe(400)
+
+    const body = response.json()
+    expect(body.error).toMatchObject({
+      code: 'VALIDATION_FAILED',
+      message: 'Проверьте поля формы.',
+    })
+    expect(body.error.details).toEqual(expect.any(Object))
+    expect(Object.keys(body.error.details).length).toBeGreaterThan(0)
+    expect(countBookings(app)).toBe(0)
+  })
+
   it('BOOK-08: недоступное время даёт 422 без причины в ответе', async () => {
     const app = await createTestApp()
 

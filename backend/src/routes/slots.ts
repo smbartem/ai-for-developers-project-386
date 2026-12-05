@@ -5,6 +5,7 @@ import type { components } from '../../../types/api.js'
 import { getBookingWindow } from '../domain/booking-window.js'
 import { getDaySlots } from '../domain/slot-grid.js'
 import { MOSCOW_TIME_ZONE } from '../domain/time.js'
+import { errorResponseSchema, slotsResponseSchema } from '../schemas.js'
 
 type SlotsResponse = components['schemas']['SlotsResponse']
 type SlotDay = components['schemas']['SlotDay']
@@ -30,12 +31,24 @@ function buildDay(day: string, takenStarts: ReadonlySet<number>): SlotDay {
 }
 
 export const slotsRoutes: FastifyPluginAsync = async (app) => {
-  app.get('/slots', async (): Promise<SlotsResponse> => {
-    const takenStarts = readTakenStarts(app.db)
+  app.get(
+    '/slots',
+    {
+      schema: {
+        response: {
+          200: slotsResponseSchema,
+          500: errorResponseSchema,
+          503: errorResponseSchema,
+        },
+      },
+    },
+    async (): Promise<SlotsResponse> => {
+      const takenStarts = readTakenStarts(app.db)
 
-    return {
-      timezone: MOSCOW_TIME_ZONE,
-      days: getBookingWindow(app.now()).map((day) => buildDay(day, takenStarts)),
-    }
-  })
+      return {
+        timezone: MOSCOW_TIME_ZONE,
+        days: getBookingWindow(app.now()).map((day) => buildDay(day, takenStarts)),
+      }
+    },
+  )
 }

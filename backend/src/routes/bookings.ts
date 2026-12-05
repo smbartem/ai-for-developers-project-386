@@ -16,6 +16,12 @@ import {
 } from '../domain/booking.js'
 import { MOSCOW_TIME_ZONE } from '../domain/time.js'
 import { slotTaken, slotUnavailable, validationFailed } from '../errors.js'
+import {
+  bookingSchema,
+  bookingsResponseSchema,
+  createBookingRequestSchema,
+  errorResponseSchema,
+} from '../schemas.js'
 
 type Booking = components['schemas']['Booking']
 type BookingsResponse = components['schemas']['BookingsResponse']
@@ -116,45 +122,80 @@ function parseListQuery(query: unknown): { limit: number; offset: number } {
   return { limit, offset }
 }
 
+const listResponseSchema = {
+  response: {
+    200: bookingsResponseSchema,
+    400: errorResponseSchema,
+    500: errorResponseSchema,
+    503: errorResponseSchema,
+  },
+}
+
+const createResponseSchema = {
+  body: createBookingRequestSchema,
+  response: {
+    200: bookingSchema,
+    201: bookingSchema,
+    400: errorResponseSchema,
+    409: errorResponseSchema,
+    422: errorResponseSchema,
+    503: errorResponseSchema,
+  },
+}
+
 export const bookingRoutes: FastifyPluginAsync = async (app) => {
-  app.get('/bookings', async (request): Promise<BookingsResponse> => {
-    const { limit, offset } = parseListQuery(request.query)
-    const nowMs = app.now()
+  app.get(
+    '/bookings',
+    { schema: listResponseSchema },
+    async (request): Promise<BookingsResponse> => {
+      const { limit, offset } = parseListQuery(request.query)
+      const nowMs = app.now()
 
-    return {
-      items: selectUpcomingBookings(app.db, { nowMs, limit, offset }).map(toApiBooking),
-      total: countUpcomingBookings(app.db, nowMs),
-      limit,
-      offset,
-      timezone: MOSCOW_TIME_ZONE,
-    }
-  })
+      return {
+        items: selectUpcomingBookings(app.db, { nowMs, limit, offset }).map(toApiBooking),
+        total: countUpcomingBookings(app.db, nowMs),
+        limit,
+        offset,
+        timezone: MOSCOW_TIME_ZONE,
+      }
+    },
+  )
 
-  app.post('/bookings', async (request, reply): Promise<Booking> => {
-    const input = parseCreateBooking(request.body)
-    const reason = getSlotUnavailabilityReason(app.now(), input.startsAt)
+  app.post(
+    '/bookings',
+    { schema: createResponseSchema, attachValidation: true },
+    async (request, reply): Promise<Booking> => {
+      if (request.validationError !== undefined) {
+        // Схема Fastify не собирает русские details по всем полям сразу, поэтому
+        // канонический разбор тела остаётся в parseCreateBooking.
+        request.log.info({ err: request.validationError }, 'booking body rejected by schema')
+      }
 
-    if (reason !== null) {
-      request.log.info({ startsAt: input.startsAt, reason }, 'slot unavailable')
-      throw slotUnavailable()
-    }
+      const input = parseCreateBooking(request.body)
+      const reason = getSlotUnavailabilityReason(app.now(), input.startsAt)
 
-    const booking = {
-      id: randomUUID(),
-      startsAt: input.startsAt,
-      guestName: input.guestName,
-      guestEmail: input.guestEmail,
-      createdAt: app.now(),
-    }
+      if (reason !== null) {
+        request.log.info({ startsAt: input.startsAt, reason }, 'slot unavailable')
+        throw slotUnavailable()
+      }
 
-    const result = createBooking(app.db, booking)
+      const booking = {
+        id: randomUUID(),
+        startsAt: input.startsAt,
+        guestName: input.guestName,
+        guestEmail: input.guestEmail,
+        createdAt: app.now(),
+      }
 
-    if (result.outcome === 'conflict') {
-      throw slotTaken()
-    }
+      const result = createBooking(app.db, booking)
 
-    reply.status(result.outcome === 'created' ? 201 : 200)
+      if (result.outcome === 'conflict') {
+        throw slotTaken()
+      }
 
-    return toApiBooking(result.booking)
-  })
+      reply.status(result.outcome === 'created' ? 201 : 200)
+
+      return toApiBooking(result.booking)
+    },
+  )
 }
