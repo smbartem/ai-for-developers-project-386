@@ -18,6 +18,41 @@ export interface BookingRecord {
   readonly createdAt: number
 }
 
+export interface UpcomingBookingsQuery {
+  readonly nowMs: number
+  readonly limit: number
+  readonly offset: number
+}
+
+export function countUpcomingBookings(db: DatabaseSync, nowMs: number): number {
+  const row = db.prepare('SELECT COUNT(*) AS count FROM bookings WHERE starts_at > ?').get(nowMs)
+
+  return Number(row?.count ?? 0)
+}
+
+export function selectUpcomingBookings(
+  db: DatabaseSync,
+  { nowMs, limit, offset }: UpcomingBookingsQuery,
+): BookingRecord[] {
+  const rows = db
+    .prepare(
+      `SELECT id, starts_at, guest_name, guest_email, created_at
+       FROM bookings
+       WHERE starts_at > ?
+       ORDER BY starts_at ASC, id ASC
+       LIMIT ? OFFSET ?`,
+    )
+    .all(nowMs, limit, offset)
+
+  return rows.map((row) => ({
+    id: String(row.id),
+    startsAt: Number(row.starts_at),
+    guestName: String(row.guest_name),
+    guestEmail: String(row.guest_email),
+    createdAt: Number(row.created_at),
+  }))
+}
+
 export function insertBooking(db: DatabaseSync, booking: BookingRecord): void {
   db.prepare(
     `INSERT INTO bookings (id, starts_at, guest_name, guest_email, created_at)
