@@ -4,6 +4,7 @@ import type { SlotDay, SlotsResponse } from '../../../types/api-types'
 import { getSlots } from '../api/client'
 import { BookingCalendar } from '../components/BookingCalendar'
 import { ScheduleSkeleton } from '../components/ScheduleSkeleton'
+import { SlotsPanel } from '../components/SlotsPanel'
 import { formatDateRu, formatTime } from '../lib/date'
 import styles from './BookingPage.module.css'
 
@@ -123,6 +124,10 @@ export function BookingPage() {
     : schedule.status === 'ready'
       ? 'Расписание загружено'
       : ''
+  const windowIsFullyBooked =
+    schedule.status === 'ready' &&
+    schedule.data.days.length > 0 &&
+    schedule.data.days.every((day) => countAvailableSlots(day) === 0)
 
   function retry() {
     setRequestVersion((version) => version + 1)
@@ -137,6 +142,16 @@ export function BookingPage() {
     setSelectedStartsAt(null)
     setSlotNotice(null)
     setSearchParams({ date }, { replace: true })
+  }
+
+  function selectSlot(startsAt: string) {
+    if (selectedDate === null) {
+      return
+    }
+
+    setSelectedStartsAt(startsAt)
+    setSlotNotice(null)
+    setSearchParams({ date: selectedDate, startsAt }, { replace: true })
   }
 
   return (
@@ -156,6 +171,10 @@ export function BookingPage() {
           {slotNotice}
         </p>
       )}
+
+      {windowIsFullyBooked ? (
+        <p className={styles.windowNotice}>На ближайшие две недели свободных слотов нет</p>
+      ) : null}
 
       {schedule.status === 'error' ? (
         <div className={styles.errorCard} role="alert">
@@ -198,6 +217,9 @@ export function BookingPage() {
                   )}
                 </p>
                 <p className={styles.infoLine}>Свободно {countAvailableSlots(selectedDay)}</p>
+                <p className={styles.infoLine}>
+                  Длительность: <span>30 минут</span>
+                </p>
               </>
             )}
           </section>
@@ -228,10 +250,18 @@ export function BookingPage() {
             </h2>
             {isLoading ? (
               <ScheduleSkeleton kind="slots" lines={8} />
-            ) : selectedDay === undefined ? (
-              <p className={styles.placeholder}>Нет доступных дней.</p>
+            ) : schedule.status === 'ready' &&
+              selectedDate !== null &&
+              selectedDay !== undefined ? (
+              <SlotsPanel
+                date={selectedDate}
+                slots={selectedDay.slots}
+                timezone={schedule.data.timezone}
+                selectedStartsAt={selectedStartsAt}
+                onSelectSlot={selectSlot}
+              />
             ) : (
-              <p className={styles.placeholder}>Слоты появятся здесь.</p>
+              <p className={styles.placeholder}>Нет доступных дней.</p>
             )}
           </section>
         </div>
