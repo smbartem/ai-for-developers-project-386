@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { components } from '../../../types/api.js'
+import { intervalsOverlap } from '../domain/booking.js'
 import { SLOT_DURATION_MS } from '../domain/slot-grid.js'
 import { runImmediateTransaction } from './transactions.js'
 
@@ -39,27 +40,7 @@ export function countUpcomingBookings(db: DatabaseSync, nowMs: number): number {
   return Number(row?.count ?? 0)
 }
 
-/**
- * Возвращает Запись, занимающую Слот с указанным стартом, или `undefined`.
- *
- * Старт уникален в таблице, поэтому результат не более одной строки.
- */
-export function findBookingByStartsAt(
-  db: DatabaseSync,
-  startsAt: number,
-): BookingRecord | undefined {
-  const row = db
-    .prepare(
-      `SELECT id, starts_at, guest_name, guest_email, created_at
-       FROM bookings
-       WHERE starts_at = ?`,
-    )
-    .get(startsAt) as BookingRow | undefined
-
-  if (row === undefined) {
-    return undefined
-  }
-
+function toBookingRecord(row: BookingRow): BookingRecord {
   return {
     id: row.id,
     startsAt: row.starts_at,
@@ -67,6 +48,33 @@ export function findBookingByStartsAt(
     guestEmail: row.guest_email,
     createdAt: row.created_at,
   }
+}
+
+/**
+ * Возвращает Запись, интервал которой пересекается с интервалом кандидата.
+ *
+ * SQL отбирает кандидатов по полуоткрытому правилу `start < end₂ AND end > start₂`,
+ * а доменная функция подтверждает пересечение на уже вычисленных `endsAt`.
+ */
+function findOverlappingBooking(db: DatabaseSync, startsAt: number): BookingRecord | undefined {
+  const endsAt = startsAt + SLOT_DURATION_MS
+  const rows = db
+    .prepare(
+      `SELECT id, starts_at, guest_name, guest_email, created_at
+       FROM bookings
+       WHERE starts_at < ? AND starts_at + ? > ?
+       ORDER BY starts_at ASC`,
+    )
+    .all(endsAt, SLOT_DURATION_MS, startsAt) as unknown as BookingRow[]
+
+  return rows
+    .map(toBookingRecord)
+    .find((row) =>
+      intervalsOverlap(
+        { start: row.startsAt, end: row.startsAt + SLOT_DURATION_MS },
+        { start: startsAt, end: endsAt },
+      ),
+    )
 }
 
 export function selectUpcomingBookings(
@@ -83,13 +91,7 @@ export function selectUpcomingBookings(
     )
     .all(nowMs, limit, offset)
 
-  return rows.map((row) => ({
-    id: String(row.id),
-    startsAt: Number(row.starts_at),
-    guestName: String(row.guest_name),
-    guestEmail: String(row.guest_email),
-    createdAt: Number(row.created_at),
-  }))
+  return rows.map((row) => toBookingRecord(row as unknown as BookingRow))
 }
 
 export function insertBooking(db: DatabaseSync, booking: BookingRecord): void {
@@ -117,11 +119,14 @@ export type CreateBookingResult =
  */
 export function createBooking(db: DatabaseSync, booking: BookingRecord): CreateBookingResult {
   return runImmediateTransaction(db, () => {
-    const existing = findBookingByStartsAt(db, booking.startsAt)
+    const overlapping = findOverlappingBooking(db, booking.startsAt)
 
-    if (existing !== undefined) {
-      if (existing.guestEmail === booking.guestEmail) {
-        return { outcome: 'existing', booking: existing }
+    if (overlapping !== undefined) {
+      if (
+        overlapping.startsAt === booking.startsAt &&
+        overlapping.guestEmail === booking.guestEmail
+      ) {
+        return { outcome: 'existing', booking: overlapping }
       }
 
       return { outcome: 'conflict' }
