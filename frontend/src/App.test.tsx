@@ -1,8 +1,18 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SlotsResponse } from '../../types/api-types'
 import { renderWithRouter } from './test/renderWithRouter'
 import { AppRoutes } from './AppRoutes'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+const slotsResponse: SlotsResponse = {
+  timezone: 'Europe/Moscow',
+  days: [{ date: '2026-12-07', slots: [] }],
+}
 
 function renderApp(initialPath = '/') {
   return renderWithRouter(<AppRoutes />, initialPath)
@@ -17,11 +27,16 @@ describe('App', () => {
 
   it('ведёт с главной на страницу записи', async () => {
     const user = userEvent.setup()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(slotsResponse))),
+    )
     renderApp()
 
     await user.click(within(screen.getByRole('main')).getByRole('link', { name: 'Записаться' }))
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Запись на встречу' })).toBeInTheDocument()
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Запись на звонок' })).toBeInTheDocument()
   })
 
   it('открывает админку из шапки', async () => {

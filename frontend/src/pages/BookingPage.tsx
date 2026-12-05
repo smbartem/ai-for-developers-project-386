@@ -1,11 +1,225 @@
-import { StubPage } from '../components/StubPage'
+import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import type { SlotDay, SlotsResponse } from '../../../types/api-types'
+import { getSlots } from '../api/client'
+import { ScheduleSkeleton } from '../components/ScheduleSkeleton'
+import { formatDateRu, formatTime } from '../lib/date'
+import styles from './BookingPage.module.css'
+
+type ScheduleState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; data: SlotsResponse }
+
+const LOAD_ERROR_MESSAGE =
+  'Не удалось загрузить расписание. Проверьте соединение и попробуйте ещё раз.'
+const SLOT_UNAVAILABLE_MESSAGE = 'Выбранное время недоступно, выберите другое.'
+
+function countAvailableSlots(day: SlotDay | undefined): number {
+  return day === undefined ? 0 : day.slots.filter((slot) => slot.status === 'available').length
+}
+
+function haveSameSearchParams(left: URLSearchParams, right: URLSearchParams): boolean {
+  if (left.size !== right.size) {
+    return false
+  }
+
+  for (const [key, value] of left) {
+    if (right.get(key) !== value) {
+      return false
+    }
+  }
+
+  return true
+}
 
 export function BookingPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [schedule, setSchedule] = useState<ScheduleState>({ status: 'loading' })
+  const [requestVersion, setRequestVersion] = useState(0)
+  const handledRequestVersion = useRef<number | null>(null)
+  const resolvedData = useRef<SlotsResponse | null>(null)
+
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [selectedStartsAt, setSelectedStartsAt] = useState<string | null>(null)
+  const [dateNotice, setDateNotice] = useState<string | null>(null)
+  const [slotNotice, setSlotNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (handledRequestVersion.current === requestVersion) {
+      return
+    }
+
+    handledRequestVersion.current = requestVersion
+    setSchedule({ status: 'loading' })
+
+    getSlots()
+      .then((data) => {
+        setSchedule({ status: 'ready', data })
+      })
+      .catch(() => {
+        setSchedule({ status: 'error' })
+      })
+  }, [requestVersion])
+
+  useEffect(() => {
+    if (schedule.status !== 'ready' || resolvedData.current === schedule.data) {
+      return
+    }
+
+    resolvedData.current = schedule.data
+
+    const firstDay = schedule.data.days[0]
+    const requestedDate = searchParams.get('date')
+    const requestedStartsAt = searchParams.get('startsAt')
+    const requestedDay =
+      requestedDate === null
+        ? undefined
+        : schedule.data.days.find((day) => day.date === requestedDate)
+    const nextDate = requestedDay?.date ?? firstDay?.date ?? null
+
+    setSelectedDate(nextDate)
+    setDateNotice(
+      requestedDay === undefined && nextDate !== null
+        ? `Эта дата недоступна, открыт ${formatDateRu(nextDate)}`
+        : null,
+    )
+
+    const nextDay =
+      nextDate === null ? undefined : schedule.data.days.find((day) => day.date === nextDate)
+    const requestedSlot =
+      requestedStartsAt === null
+        ? undefined
+        : nextDay?.slots.find((slot) => slot.startsAt === requestedStartsAt)
+
+    setSelectedStartsAt(requestedSlot?.status === 'available' ? requestedSlot.startsAt : null)
+    setSlotNotice(
+      requestedStartsAt !== null && requestedSlot?.status !== 'available'
+        ? SLOT_UNAVAILABLE_MESSAGE
+        : null,
+    )
+
+    const nextParams = new URLSearchParams()
+    if (nextDate !== null) {
+      nextParams.set('date', nextDate)
+    }
+    if (requestedSlot?.status === 'available') {
+      nextParams.set('startsAt', requestedSlot.startsAt)
+    }
+
+    if (!haveSameSearchParams(nextParams, searchParams)) {
+      setSearchParams(nextParams, { replace: true })
+    }
+  }, [schedule, searchParams, setSearchParams])
+
+  const isLoading = schedule.status === 'loading'
+  const selectedDay =
+    schedule.status === 'ready' && selectedDate !== null
+      ? schedule.data.days.find((day) => day.date === selectedDate)
+      : undefined
+  const liveMessage = isLoading
+    ? 'Загружаем расписание'
+    : schedule.status === 'ready'
+      ? 'Расписание загружено'
+      : ''
+
+  function retry() {
+    setRequestVersion((version) => version + 1)
+  }
+
   return (
-    <StubPage
-      badge="Раздел в разработке"
-      title="Запись на встречу"
-      description="Выбор типа встречи и календарь со свободными слотами появятся на следующем этапе."
-    />
+    <section className={styles.booking} aria-labelledby="booking-title" aria-busy={isLoading}>
+      <h1 id="booking-title" className={styles.title}>
+        Запись на звонок
+      </h1>
+
+      <p className={styles.visuallyHidden} role="status" aria-live="polite">
+        {liveMessage}
+      </p>
+
+      {dateNotice === null ? null : <p className={styles.notice}>{dateNotice}</p>}
+
+      {slotNotice === null ? null : (
+        <p className={styles.alert} role="alert" tabIndex={-1}>
+          {slotNotice}
+        </p>
+      )}
+
+      {schedule.status === 'error' ? (
+        <div className={styles.errorCard} role="alert">
+          <p className={styles.errorText}>{LOAD_ERROR_MESSAGE}</p>
+          <button type="button" className={styles.retryButton} onClick={retry}>
+            Повторить
+          </button>
+        </div>
+      ) : (
+        <div className={styles.columns}>
+          <section className={styles.column} aria-labelledby="booking-info-title">
+            <h2 id="booking-info-title" className={styles.columnTitle}>
+              Информация
+            </h2>
+            {isLoading ? (
+              <p className={styles.placeholder} aria-hidden="true">
+                —
+              </p>
+            ) : (
+              <>
+                <p className={styles.infoLine}>
+                  Выбранная дата:{' '}
+                  {selectedDate === null ? (
+                    '—'
+                  ) : (
+                    <time dateTime={selectedDate}>{formatDateRu(selectedDate)}</time>
+                  )}
+                </p>
+                <p className={styles.infoLine}>
+                  Выбранное время:{' '}
+                  {selectedStartsAt === null ? (
+                    '—'
+                  ) : (
+                    <time dateTime={selectedStartsAt}>
+                      {formatTime(
+                        selectedStartsAt,
+                        schedule.status === 'ready' ? schedule.data.timezone : 'Europe/Moscow',
+                      )}
+                    </time>
+                  )}
+                </p>
+                <p className={styles.infoLine}>Свободно {countAvailableSlots(selectedDay)}</p>
+              </>
+            )}
+          </section>
+
+          <section className={styles.column} aria-labelledby="booking-calendar-title">
+            <h2 id="booking-calendar-title" className={styles.columnTitle}>
+              Календарь
+            </h2>
+            {isLoading ? (
+              <ScheduleSkeleton kind="calendar" lines={7} />
+            ) : selectedDay === undefined ? (
+              <p className={styles.placeholder}>Нет доступных дней.</p>
+            ) : (
+              <>
+                <p className={styles.placeholder}>Календарь появится здесь.</p>
+                <p className={styles.calendarCount}>{countAvailableSlots(selectedDay)} сл.</p>
+              </>
+            )}
+          </section>
+
+          <section className={styles.column} aria-labelledby="booking-slots-title">
+            <h2 id="booking-slots-title" className={styles.columnTitle}>
+              Статус слотов
+            </h2>
+            {isLoading ? (
+              <ScheduleSkeleton kind="slots" lines={8} />
+            ) : selectedDay === undefined ? (
+              <p className={styles.placeholder}>Нет доступных дней.</p>
+            ) : (
+              <p className={styles.placeholder}>Слоты появятся здесь.</p>
+            )}
+          </section>
+        </div>
+      )}
+    </section>
   )
 }
