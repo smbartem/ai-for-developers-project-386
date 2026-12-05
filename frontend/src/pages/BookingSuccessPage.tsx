@@ -4,6 +4,8 @@ import type { components } from '../../../types/api.js'
 import { getSlots } from '../api/client'
 import { useBookingFlow } from '../lib/bookingFlow'
 import { formatDateInTimeZone, formatDateRu, formatSlotRange } from '../lib/date'
+import { countAvailableSlots } from '../lib/slots'
+import { DEFAULT_TIME_ZONE } from '../lib/timezone'
 import { ROUTES } from '../routes'
 import styles from './BookingSuccessPage.module.css'
 
@@ -13,8 +15,6 @@ type ScheduleState =
   | { status: 'loading' }
   | { status: 'error' }
   | { status: 'ready'; data: SlotsResponse }
-
-const FALLBACK_TIMEZONE = 'Europe/Moscow'
 
 export function BookingSuccessPage() {
   const navigate = useNavigate()
@@ -59,14 +59,13 @@ export function BookingSuccessPage() {
     navigate(ROUTES.booking)
   }
 
-  const timeZone = schedule.status === 'ready' ? schedule.data.timezone : FALLBACK_TIMEZONE
+  const timeZone = schedule.status === 'ready' ? schedule.data.timezone : DEFAULT_TIME_ZONE
   const date = formatDateInTimeZone(booking.startsAt, timeZone)
   const day =
     schedule.status === 'ready'
       ? schedule.data.days.find((scheduleDay) => scheduleDay.date === date)
       : undefined
-  const freeCount =
-    day === undefined ? null : day.slots.filter((slot) => slot.status === 'available').length
+  const freeCount = day === undefined ? null : countAvailableSlots(day)
 
   return (
     <section className={styles.success} aria-labelledby="success-title">

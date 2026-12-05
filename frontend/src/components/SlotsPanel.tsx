@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router'
 import type { components } from '../../../types/api.js'
 import { formatDayMonthRu, formatSlotRange } from '../lib/date'
+import { countAvailableSlots } from '../lib/slots'
 import { formatTimezoneLabel } from '../lib/timezone'
 import styles from './SlotsPanel.module.css'
 
@@ -23,7 +24,7 @@ export function SlotsPanel({
 }: SlotsPanelProps) {
   const navigate = useNavigate()
   const orderedSlots = [...slots].sort((left, right) => left.startsAt.localeCompare(right.startsAt))
-  const freeSlots = orderedSlots.filter((slot) => slot.status === 'available').length
+  const freeSlots = countAvailableSlots({ date, slots: orderedSlots })
   const selectedSlot = orderedSlots.find((slot) => slot.startsAt === selectedStartsAt)
   const announcement =
     selectedSlot === undefined

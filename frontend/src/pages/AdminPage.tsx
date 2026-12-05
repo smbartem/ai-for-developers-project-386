@@ -4,7 +4,7 @@ import type { components } from '../../../types/api.js'
 import { getBookings } from '../api/client'
 import { BookingCard } from '../components/BookingCard'
 import { BookingsSkeleton } from '../components/BookingsSkeleton'
-import { formatTimezoneLabel } from '../lib/timezone'
+import { DEFAULT_TIME_ZONE, formatTimezoneLabel } from '../lib/timezone'
 import { ROUTES } from '../routes'
 import styles from './AdminPage.module.css'
 
@@ -16,7 +16,6 @@ type BookingsState =
   | { status: 'ready'; items: Booking[]; total: number; timezone: string }
 
 const PAGE_SIZE = 50
-const DEFAULT_TIME_ZONE = 'Europe/Moscow'
 const LOAD_ERROR_MESSAGE = 'Не удалось загрузить записи. Проверьте соединение и попробуйте ещё раз.'
 const LOAD_MORE_ERROR_MESSAGE = 'Не удалось загрузить ещё записи. Попробуйте ещё раз.'
 const REFRESH_ERROR_MESSAGE = 'Не удалось обновить записи. Попробуйте ещё раз.'

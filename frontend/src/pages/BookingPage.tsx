@@ -7,9 +7,10 @@ import { ScheduleSkeleton } from '../components/ScheduleSkeleton'
 import { SlotsPanel } from '../components/SlotsPanel'
 import { useBookingFlow } from '../lib/bookingFlow'
 import { formatDateRu, formatTime } from '../lib/date'
+import { countAvailableSlots } from '../lib/slots'
+import { DEFAULT_TIME_ZONE } from '../lib/timezone'
 import styles from './BookingPage.module.css'
 
-type SlotDay = components['schemas']['SlotDay']
 type SlotsResponse = components['schemas']['SlotsResponse']
 
 type ScheduleState =
@@ -20,10 +21,6 @@ type ScheduleState =
 const LOAD_ERROR_MESSAGE =
   'Не удалось загрузить расписание. Проверьте соединение и попробуйте ещё раз.'
 const SLOT_UNAVAILABLE_MESSAGE = 'Выбранное время недоступно, выберите другое.'
-
-function countAvailableSlots(day: SlotDay | undefined): number {
-  return day === undefined ? 0 : day.slots.filter((slot) => slot.status === 'available').length
-}
 
 function haveSameSearchParams(left: URLSearchParams, right: URLSearchParams): boolean {
   if (left.size !== right.size) {
@@ -231,7 +228,7 @@ export function BookingPage() {
                     <time dateTime={selectedStartsAt}>
                       {formatTime(
                         selectedStartsAt,
-                        schedule.status === 'ready' ? schedule.data.timezone : 'Europe/Moscow',
+                        schedule.status === 'ready' ? schedule.data.timezone : DEFAULT_TIME_ZONE,
                       )}
                     </time>
                   )}
@@ -249,7 +246,7 @@ export function BookingPage() {
               Календарь
             </h2>
             {isLoading ? (
-              <ScheduleSkeleton kind="calendar" lines={7} />
+              <ScheduleSkeleton lines={7} />
             ) : schedule.status === 'ready' &&
               selectedDate !== null &&
               selectedDay !== undefined ? (
@@ -269,7 +266,7 @@ export function BookingPage() {
               Статус слотов
             </h2>
             {isLoading ? (
-              <ScheduleSkeleton kind="slots" lines={8} />
+              <ScheduleSkeleton lines={8} />
             ) : schedule.status === 'ready' &&
               selectedDate !== null &&
               selectedDay !== undefined ? (
