@@ -1,3 +1,7 @@
+import { getBookingWindow } from './booking-window.js'
+import { getDaySlots, WORKDAY_END_HOUR, WORKDAY_START_HOUR } from './slot-grid.js'
+import { startOfMoscowDay, toMoscowDay } from './time.js'
+
 export interface Interval {
   start: number
   end: number
@@ -49,4 +53,46 @@ export function validateGuestFields({ guestName, guestEmail }: GuestFields): Val
   }
 
   return details
+}
+
+/**
+ * Причина, по которой время недоступно для новой Записи.
+ *
+ * Наружу не отдаётся: маршрут пишет её в лог, а клиент получает только
+ * `422 SLOT_UNAVAILABLE`.
+ */
+export type SlotUnavailableReason = 'past' | 'beyond_window' | 'off_grid' | 'outside_hours'
+
+const MINUTE_MS = 60 * 1000
+
+/**
+ * Возвращает причину недоступности старта Слота или `null`, если Слот доступен.
+ *
+ * Проверки идут от самой грубой к самой точной: прошлое → Окно записи →
+ * Рабочие часы → сетка Слотов.
+ */
+export function getSlotUnavailabilityReason(
+  nowMs: number,
+  startsAt: number,
+): SlotUnavailableReason | null {
+  if (startsAt < nowMs) {
+    return 'past'
+  }
+
+  const day = toMoscowDay(startsAt)
+
+  if (!getBookingWindow(nowMs).includes(day)) {
+    return 'beyond_window'
+  }
+
+  const minutesFromDayStart = (startsAt - startOfMoscowDay(day)) / MINUTE_MS
+
+  if (
+    minutesFromDayStart < WORKDAY_START_HOUR * 60 ||
+    minutesFromDayStart >= WORKDAY_END_HOUR * 60
+  ) {
+    return 'outside_hours'
+  }
+
+  return getDaySlots(day).some((slot) => slot.startsAt === startsAt) ? null : 'off_grid'
 }

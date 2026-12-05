@@ -4,7 +4,8 @@ export const SLOT_DURATION_MINUTES = 30
 export const SLOT_DURATION_MS = SLOT_DURATION_MINUTES * 60 * 1000
 export const SLOTS_PER_DAY = 18
 
-const WORKDAY_START_HOUR = 9
+export const WORKDAY_START_HOUR = 9
+export const WORKDAY_END_HOUR = 18
 
 export interface SlotInstant {
   readonly startsAt: number
