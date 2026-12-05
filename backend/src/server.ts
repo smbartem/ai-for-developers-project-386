@@ -16,7 +16,7 @@ const logger: FastifyServerOptions['logger'] = config.isProduction
       },
     }
 
-const app = await buildApp({ logger })
+const app = await buildApp({ logger, dbPath: config.databasePath })
 
 async function shutdown(signal: NodeJS.Signals): Promise<void> {
   app.log.info({ signal }, 'shutting down')
