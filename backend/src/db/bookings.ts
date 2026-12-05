@@ -18,6 +18,44 @@ export interface BookingRecord {
   readonly createdAt: number
 }
 
+interface BookingRow {
+  readonly id: string
+  readonly starts_at: number
+  readonly guest_name: string
+  readonly guest_email: string
+  readonly created_at: number
+}
+
+/**
+ * Возвращает Запись, занимающую Слот с указанным стартом, или `undefined`.
+ *
+ * Старт уникален в таблице, поэтому результат не более одной строки.
+ */
+export function findBookingByStartsAt(
+  db: DatabaseSync,
+  startsAt: number,
+): BookingRecord | undefined {
+  const row = db
+    .prepare(
+      `SELECT id, starts_at, guest_name, guest_email, created_at
+       FROM bookings
+       WHERE starts_at = ?`,
+    )
+    .get(startsAt) as BookingRow | undefined
+
+  if (row === undefined) {
+    return undefined
+  }
+
+  return {
+    id: row.id,
+    startsAt: row.starts_at,
+    guestName: row.guest_name,
+    guestEmail: row.guest_email,
+    createdAt: row.created_at,
+  }
+}
+
 export function insertBooking(db: DatabaseSync, booking: BookingRecord): void {
   db.prepare(
     `INSERT INTO bookings (id, starts_at, guest_name, guest_email, created_at)
