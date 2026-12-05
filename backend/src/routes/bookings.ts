@@ -2,16 +2,28 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyPluginAsync } from 'fastify'
 
 import type { components } from '../../../types/api.js'
-import { findBookingByStartsAt, insertBooking, toApiBooking } from '../db/bookings.js'
+import {
+  countUpcomingBookings,
+  findBookingByStartsAt,
+  insertBooking,
+  selectUpcomingBookings,
+  toApiBooking,
+} from '../db/bookings.js'
 import {
   getSlotUnavailabilityReason,
   normalizeGuestEmail,
   normalizeGuestName,
   validateGuestFields,
 } from '../domain/booking.js'
+import { MOSCOW_TIME_ZONE } from '../domain/time.js'
 import { slotTaken, slotUnavailable, validationFailed } from '../errors.js'
 
 type Booking = components['schemas']['Booking']
+type BookingsResponse = components['schemas']['BookingsResponse']
+
+const DEFAULT_PAGE_LIMIT = 50
+const MAX_PAGE_LIMIT = 200
+const INTEGER_PATTERN = /^-?\d+$/
 
 const BOOKING_FIELDS = new Set(['startsAt', 'guestName', 'guestEmail'])
 const ISO_UTC_DATETIME_PATTERN =
@@ -75,7 +87,50 @@ function parseCreateBooking(body: unknown): CreateBookingInput {
   }
 }
 
+function readIntegerQuery(value: unknown): number | null {
+  if (typeof value !== 'string' || !INTEGER_PATTERN.test(value)) {
+    return null
+  }
+
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) ? parsed : null
+}
+
+function parseListQuery(query: unknown): { limit: number; offset: number } {
+  const source = isRecord(query) ? query : {}
+  const details: Record<string, string> = {}
+
+  const limit = source.limit === undefined ? DEFAULT_PAGE_LIMIT : readIntegerQuery(source.limit)
+  if (limit === null || limit < 1 || limit > MAX_PAGE_LIMIT) {
+    details.limit = 'Укажите целое число от 1 до 200.'
+  }
+
+  const offset = source.offset === undefined ? 0 : readIntegerQuery(source.offset)
+  if (offset === null || offset < 0) {
+    details.offset = 'Укажите целое число не меньше 0.'
+  }
+
+  if (limit === null || offset === null || Object.keys(details).length > 0) {
+    throw validationFailed(details)
+  }
+
+  return { limit, offset }
+}
+
 export const bookingRoutes: FastifyPluginAsync = async (app) => {
+  app.get('/bookings', async (request): Promise<BookingsResponse> => {
+    const { limit, offset } = parseListQuery(request.query)
+    const nowMs = app.now()
+
+    return {
+      items: selectUpcomingBookings(app.db, { nowMs, limit, offset }).map(toApiBooking),
+      total: countUpcomingBookings(app.db, nowMs),
+      limit,
+      offset,
+      timezone: MOSCOW_TIME_ZONE,
+    }
+  })
+
   app.post('/bookings', async (request, reply): Promise<Booking> => {
     const input = parseCreateBooking(request.body)
     const reason = getSlotUnavailabilityReason(app.now(), input.startsAt)
