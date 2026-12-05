@@ -1,26 +1,5 @@
 import { MONTHS_GENITIVE } from './date'
 
-/** Месяц календаря: `month` — от 1 (январь) до 12 (декабрь). */
-export interface CalendarMonth {
-  year: number
-  month: number
-}
-
-export const MONTHS_NOMINATIVE = [
-  'Январь',
-  'Февраль',
-  'Март',
-  'Апрель',
-  'Май',
-  'Июнь',
-  'Июль',
-  'Август',
-  'Сентябрь',
-  'Октябрь',
-  'Ноябрь',
-  'Декабрь',
-] as const
-
 /** Заголовки колонок таблицы, неделя с понедельника. */
 export const WEEKDAY_HEADERS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const
 
@@ -45,48 +24,53 @@ function utcMilliseconds(year: number, month: number, day: number): number {
   return Date.UTC(year, month - 1, day)
 }
 
+/** Миллисекунды UTC для даты `YYYY-MM-DD`. */
+function dateUtcMilliseconds(date: string): number {
+  const [year, month, day] = date.split('-').map(Number)
+
+  return utcMilliseconds(year ?? 0, month ?? 1, day ?? 1)
+}
+
+/** Номер дня недели с понедельника: 0 — понедельник, 6 — воскресенье. */
+function mondayBasedWeekday(date: string): number {
+  return (new Date(dateUtcMilliseconds(date)).getUTCDay() + 6) % 7
+}
+
 /** Разбирает `YYYY-MM-DD` в год и номер месяца. */
-export function monthOfDate(date: string): CalendarMonth {
+export function monthOfDate(date: string): { year: number; month: number } {
   const [year, month] = date.split('-')
 
   return { year: Number(year), month: Number(month) }
 }
 
-/** Сдвигает месяц на `delta`; учитывает переход через границу года. */
-export function shiftMonth(month: CalendarMonth, delta: number): CalendarMonth {
-  const index = month.year * 12 + (month.month - 1) + delta
-  const year = Math.floor(index / 12)
-  const monthIndex = ((index % 12) + 12) % 12
+/**
+ * Строки недель Пн–Вс, в которые попадают дни окна.
+ *
+ * Клетки за пределами переданных дат — `null`: это фон для выравнивания
+ * недели, а не недоступные дни.
+ */
+export function buildWeekRows(dates: readonly string[]): (string | null)[][] {
+  const first = dates[0]
+  const last = dates[dates.length - 1]
 
-  return { year, month: monthIndex + 1 }
-}
+  if (first === undefined || last === undefined) {
+    return []
+  }
 
-/** Проверяет, относится ли дата `YYYY-MM-DD` к месяцу. */
-export function isDateInMonth(date: string, month: CalendarMonth): boolean {
-  const parsed = monthOfDate(date)
+  const windowDates = new Set(dates)
+  const start = dateUtcMilliseconds(first) - mondayBasedWeekday(first) * MILLISECONDS_PER_DAY
+  const end = dateUtcMilliseconds(last) + (6 - mondayBasedWeekday(last)) * MILLISECONDS_PER_DAY
+  const weeks: (string | null)[][] = []
+  let week: (string | null)[] = []
 
-  return parsed.year === month.year && parsed.month === month.month
-}
+  for (let milliseconds = start; milliseconds <= end; milliseconds += MILLISECONDS_PER_DAY) {
+    const date = isoDateFromUtcMilliseconds(milliseconds)
+    week.push(windowDates.has(date) ? date : null)
 
-/** Строки недель Пн–Вс на весь месяц, включая дни соседних месяцев. */
-export function buildMonthWeeks(month: CalendarMonth): string[][] {
-  const firstDay = new Date(utcMilliseconds(month.year, month.month, 1))
-  const offset = (firstDay.getUTCDay() + 6) % 7
-  const daysInMonth = new Date(utcMilliseconds(month.year, month.month + 1, 0)).getUTCDate()
-  const weeksCount = Math.ceil((offset + daysInMonth) / 7)
-  const start = utcMilliseconds(month.year, month.month, 1 - offset)
-  const weeks: string[][] = []
-
-  for (let weekIndex = 0; weekIndex < weeksCount; weekIndex += 1) {
-    const week: string[] = []
-
-    for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
-      week.push(
-        isoDateFromUtcMilliseconds(start + (weekIndex * 7 + dayIndex) * MILLISECONDS_PER_DAY),
-      )
+    if (week.length === 7) {
+      weeks.push(week)
+      week = []
     }
-
-    weeks.push(week)
   }
 
   return weeks
@@ -113,8 +97,7 @@ export function dayNumber(date: string): number {
 
 /** Название дня недели в именительном падеже: `суббота`. */
 export function weekdayName(date: string): string {
-  const [year, month, day] = date.split('-').map(Number)
-  const weekday = new Date(utcMilliseconds(year ?? 0, month ?? 1, day ?? 1)).getUTCDay()
+  const weekday = new Date(dateUtcMilliseconds(date)).getUTCDay()
 
   return WEEKDAYS_NOMINATIVE[weekday] ?? ''
 }

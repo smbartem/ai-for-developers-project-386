@@ -152,7 +152,7 @@ describe('Подтверждение и успех', () => {
     renderBooking('/booking/confirm?date=2020-01-01&startsAt=2020-01-01T06:00:00.000Z')
 
     expect(
-      await screen.findByText('Эта дата недоступна, открыт 7 декабря 2026'),
+      await screen.findByText('Эта дата вне окна записи, ближайшая доступная — 7 декабря 2026'),
     ).toBeInTheDocument()
     await waitFor(() => {
       expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-07')

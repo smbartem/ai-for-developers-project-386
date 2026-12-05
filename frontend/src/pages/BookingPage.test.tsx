@@ -149,6 +149,7 @@ describe('Страница записи', () => {
     })
     expect(screen.getByText('7 декабря 2026')).toBeInTheDocument()
     expect(screen.getByText('2 сл.')).toBeInTheDocument()
+    expect(screen.queryByText(/вне окна записи/)).not.toBeInTheDocument()
   })
 
   it('UI-01: в StrictMode страница не зависает и делает один запрос', async () => {
@@ -227,19 +228,35 @@ describe('Страница записи', () => {
 
   it.each([
     ['невалидная', '/booking?date=2020-01-01'],
-    ['отсутствующая', '/booking'],
+    ['вне окна', '/booking?date=2027-01-01'],
   ])('UI-07: %s date открывает D1 и поясняет замену', async (_label, path) => {
     const fetchMock = stubSlotsFetch()
     renderBooking(path)
 
-    expect(
-      await screen.findByText('Эта дата недоступна, открыт 7 декабря 2026'),
-    ).toBeInTheDocument()
+    const notice = await screen.findByText(
+      'Эта дата вне окна записи, ближайшая доступная — 7 декабря 2026',
+    )
+    expect(notice).toHaveAttribute('role', 'status')
     await waitFor(() => {
       expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-07')
     })
     expect(screen.getByText('7 декабря 2026')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('UI-07: выбор дня в календаре убирает плашку о недоступной дате', async () => {
+    stubSlotsFetch()
+    const user = userEvent.setup()
+    renderBooking('/booking?date=2020-01-01')
+
+    expect(
+      await screen.findByText('Эта дата вне окна записи, ближайшая доступная — 7 декабря 2026'),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /^9 декабря, среда/ }))
+
+    expect(screen.queryByText(/вне окна записи/)).not.toBeInTheDocument()
+    expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-09')
   })
 
   it('UI-01: дата из URL выбирается без повторного запроса', async () => {
@@ -248,7 +265,7 @@ describe('Страница записи', () => {
 
     expect(await screen.findByText('8 декабря 2026')).toBeInTheDocument()
     expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-08')
-    expect(screen.queryByText(/Эта дата недоступна/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/вне окна записи/)).not.toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
@@ -282,51 +299,43 @@ describe('Страница записи', () => {
 
     expect(await screen.findByText('09:30')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.queryByText(/Эта дата недоступна/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/вне окна записи/)).not.toBeInTheDocument()
     expect(screen.getByText('8 декабря 2026')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('UI-02: календарь — таблица Пн–Вс со всем месяцем и днями соседних месяцев', async () => {
+  it('UI-02: календарь — таблица Пн–Вс с 14 днями окна и подписью диапазона', async () => {
     stubSlotsFetch(monthResponse)
     renderBooking('/booking?date=2026-02-27')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
 
-    const table = await screen.findByRole('table', { name: /Февраль 2026/ })
-    expect(table.querySelector('caption')).toHaveTextContent('Февраль 2026')
+    const table = await screen.findByRole('table', { name: /27 февраля – 12 марта 2026/ })
+    expect(table.querySelector('caption')).toHaveTextContent('27 февраля – 12 марта 2026')
+    expect(table.querySelector('caption')).toHaveTextContent('Записаться можно с завтрашнего дня')
 
     for (const weekday of ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']) {
       expect(within(table).getByRole('columnheader', { name: weekday })).toBeInTheDocument()
     }
 
-    expect(
-      within(table).getByRole('button', { name: /^1 февраля, воскресенье/ }),
-    ).toBeInTheDocument()
-    expect(within(table).getByRole('button', { name: /^28 февраля, суббота/ })).toBeInTheDocument()
-    expect(
-      within(table).getByRole('button', { name: '26 января, понедельник, недоступно' }),
-    ).toBeDisabled()
-    expect(
-      within(table).getByRole('button', {
-        name: '1 марта, воскресенье, 18 свободных слотов',
-      }),
-    ).toBeEnabled()
+    expect(within(table).getAllByRole('button')).toHaveLength(14)
+    expect(within(table).getByRole('button', { name: /^27 февраля, пятница/ })).toBeInTheDocument()
+    expect(within(table).getByRole('button', { name: /^12 марта, четверг/ })).toBeInTheDocument()
+    expect(within(table).queryByRole('button', { name: /^26 февраля/ })).not.toBeInTheDocument()
+    expect(within(table).queryByRole('button', { name: /^13 марта/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Предыдущий месяц' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Следующий месяц' })).not.toBeInTheDocument()
   })
 
-  it('UI-02: сегодня подписано и недоступно, выходные не выделены, у дней окна есть «N сл.»', async () => {
+  it('UI-02: у дней окна есть «N сл.», выбранный день отмечен, сегодня в календарь не попадает', async () => {
     stubSlotsFetch(monthResponse)
     renderBooking('/booking?date=2026-02-27')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
-    const table = await screen.findByRole('table', { name: /Февраль 2026/ })
+    const table = await screen.findByRole('table', { name: /27 февраля – 12 марта 2026/ })
 
-    const today = within(table).getByRole('button', {
-      name: '26 февраля, четверг, сегодня, недоступно',
-    })
-    expect(today).toBeDisabled()
-    expect(today).toHaveAttribute('aria-current', 'date')
-    expect(today).toHaveTextContent('сегодня')
+    expect(within(table).queryByText('сегодня')).not.toBeInTheDocument()
+    expect(within(table).queryByRole('button', { name: /26 февраля/ })).not.toBeInTheDocument()
 
     const availableDay = within(table).getByRole('button', {
       name: '27 февраля, пятница, 3 свободных слота',
@@ -344,40 +353,6 @@ describe('Страница записи', () => {
     )
   })
 
-  it('UI-02: стрелки переключают месяц и неактивны, если в соседнем месяце нет дней окна', async () => {
-    const fetchMock = stubSlotsFetch(monthResponse)
-    const user = userEvent.setup()
-    renderBooking('/booking?date=2026-02-27')
-
-    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
-    await screen.findByRole('table', { name: /Февраль 2026/ })
-
-    const previous = screen.getByRole('button', { name: 'Предыдущий месяц' })
-    const next = screen.getByRole('button', { name: 'Следующий месяц' })
-    expect(previous).toBeDisabled()
-    expect(next).toBeEnabled()
-
-    await user.click(next)
-
-    const march = screen.getByRole('table', { name: /Март 2026/ })
-    expect(
-      within(march).getByRole('button', { name: '12 марта, четверг, 0 свободных слотов' }),
-    ).toBeEnabled()
-    expect(
-      within(march).getByRole('button', { name: '13 марта, пятница, недоступно' }),
-    ).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Предыдущий месяц' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Следующий месяц' })).toBeDisabled()
-
-    expect(currentLocation()).toHaveTextContent('/booking?date=2026-02-27')
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-
-    await user.click(screen.getByRole('button', { name: 'Предыдущий месяц' }))
-
-    expect(screen.getByRole('table', { name: /Февраль 2026/ })).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-  })
-
   it('UI-02: клик по дню выбирает его, сбрасывает слот и не делает запрос', async () => {
     const fetchMock = stubSlotsFetch(monthResponse)
     const user = userEvent.setup()
@@ -386,7 +361,7 @@ describe('Страница записи', () => {
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
     expect(await screen.findByText('09:00')).toBeInTheDocument()
 
-    const table = await screen.findByRole('table', { name: /Февраль 2026/ })
+    const table = await screen.findByRole('table', { name: /27 февраля – 12 марта 2026/ })
     await user.click(
       within(table).getByRole('button', { name: '1 марта, воскресенье, 18 свободных слотов' }),
     )
@@ -397,23 +372,24 @@ describe('Страница записи', () => {
     expect(currentLocation()).not.toHaveTextContent('startsAt=')
     expect(screen.queryByText('09:00')).not.toBeInTheDocument()
 
-    const march = screen.getByRole('table', { name: /Март 2026/ })
     expect(
-      within(march).getByRole('button', { name: '1 марта, воскресенье, 18 свободных слотов' }),
+      within(table).getByRole('button', { name: '1 марта, воскресенье, 18 свободных слотов' }),
     ).toHaveAttribute('aria-pressed', 'true')
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('UI-02: календарь показывает месяц выбранной даты', async () => {
+  it('UI-02: выбор даты не меняет набор дней окна', async () => {
     stubSlotsFetch(monthResponse)
     renderBooking('/booking?date=2026-03-05')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
 
-    const table = await screen.findByRole('table', { name: /Март 2026/ })
+    const table = await screen.findByRole('table', { name: /27 февраля – 12 марта 2026/ })
     expect(
       within(table).getByRole('button', { name: '5 марта, четверг, 18 свободных слотов' }),
     ).toHaveAttribute('aria-pressed', 'true')
+    expect(within(table).getByRole('button', { name: /^27 февраля, пятница/ })).toBeInTheDocument()
+    expect(within(table).getByRole('button', { name: /^12 марта, четверг/ })).toBeInTheDocument()
   })
 
   it('UI-03: показывает 18 слотов по возрастанию, занятые недоступны', async () => {
@@ -476,7 +452,7 @@ describe('Страница записи', () => {
     ).toBeChecked()
     expect(screen.getByRole('button', { name: 'Продолжить' })).toBeEnabled()
 
-    const table = screen.getByRole('table', { name: /Декабрь 2026/ })
+    const table = screen.getByRole('table', { name: /7–8 декабря 2026/ })
     await user.click(within(table).getByRole('button', { name: /^8 декабря, вторник/ }))
 
     expect(await screen.findByText('Свободно 5')).toBeInTheDocument()

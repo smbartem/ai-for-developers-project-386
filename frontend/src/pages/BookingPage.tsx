@@ -67,8 +67,8 @@ export function BookingPage() {
 
     setSelectedDate(nextDate)
     setDateNotice(
-      requestedDay === undefined && nextDate !== null
-        ? `Эта дата недоступна, открыт ${formatDateRu(nextDate)}`
+      requestedDate !== null && requestedDay === undefined && nextDate !== null
+        ? `Эта дата вне окна записи, ближайшая доступная — ${formatDateRu(nextDate)}`
         : null,
     )
 
@@ -125,6 +125,7 @@ export function BookingPage() {
 
     setSelectedDate(date)
     setSelectedStartsAt(null)
+    setDateNotice(null)
     setSlotNotice(null)
     clearNotice()
     setSearchParams({ date }, { replace: true })
@@ -151,7 +152,11 @@ export function BookingPage() {
         {liveMessage}
       </p>
 
-      {dateNotice === null ? null : <p className={styles.notice}>{dateNotice}</p>}
+      {dateNotice === null ? null : (
+        <p className={styles.notice} role="status">
+          {dateNotice}
+        </p>
+      )}
 
       {notice === null ? null : (
         <p ref={noticeRef} className={styles.alert} role="alert" tabIndex={-1}>

@@ -1,17 +1,12 @@
-import { useState } from 'react'
 import type { components } from '../../../types/api.js'
 import {
-  MONTHS_NOMINATIVE,
   WEEKDAY_HEADERS,
-  buildMonthWeeks,
+  buildWeekRows,
   dayAriaLabel,
   dayNumber,
-  isDateInMonth,
-  monthOfDate,
-  shiftMonth,
   todayInTimeZone,
-  type CalendarMonth,
 } from '../lib/calendar'
+import { formatDateRangeRu } from '../lib/date'
 import { countAvailableSlots } from '../lib/slots'
 import styles from './BookingCalendar.module.css'
 
@@ -24,60 +19,29 @@ interface BookingCalendarProps {
   onSelectDate: (date: string) => void
 }
 
-function monthHasWindowDays(days: readonly SlotDay[], month: CalendarMonth): boolean {
-  return days.some((day) => isDateInMonth(day.date, month))
-}
-
 export function BookingCalendar({
   days,
   timezone,
   selectedDate,
   onSelectDate,
 }: BookingCalendarProps) {
-  // Месяц запоминается вместе с датой, от которой он показан: смена выбранной
-  // даты переводит календарь на её месяц, а стрелки листают без сброса выбора.
-  const [navigation, setNavigation] = useState(() => ({
-    selectedDate,
-    month: monthOfDate(selectedDate),
-  }))
-  const visibleMonth =
-    navigation.selectedDate === selectedDate ? navigation.month : monthOfDate(selectedDate)
   const today = todayInTimeZone(new Date(), timezone)
 
-  function showMonth(month: CalendarMonth) {
-    setNavigation({ selectedDate, month })
-  }
+  const firstDate = days[0]?.date
+  const lastDate = days[days.length - 1]?.date
+  const rangeLabel =
+    firstDate === undefined || lastDate === undefined ? '' : formatDateRangeRu(firstDate, lastDate)
 
   const dayByDate = new Map(days.map((day) => [day.date, day]))
-  const weeks = buildMonthWeeks(visibleMonth)
-  const previousMonth = shiftMonth(visibleMonth, -1)
-  const nextMonth = shiftMonth(visibleMonth, 1)
-  const hasPreviousMonth = monthHasWindowDays(days, previousMonth)
-  const hasNextMonth = monthHasWindowDays(days, nextMonth)
-  const monthTitle = `${MONTHS_NOMINATIVE[visibleMonth.month - 1] ?? ''} ${visibleMonth.year}`
+  const weeks = buildWeekRows(days.map((day) => day.date))
 
   return (
     <table className={styles.calendar}>
       <caption className={styles.caption}>
-        <button
-          type="button"
-          className={styles.arrow}
-          aria-label="Предыдущий месяц"
-          disabled={!hasPreviousMonth}
-          onClick={() => showMonth(previousMonth)}
-        >
-          <span aria-hidden="true">‹</span>
-        </button>
-        <span className={styles.monthTitle}>{monthTitle}</span>
-        <button
-          type="button"
-          className={styles.arrow}
-          aria-label="Следующий месяц"
-          disabled={!hasNextMonth}
-          onClick={() => showMonth(nextMonth)}
-        >
-          <span aria-hidden="true">›</span>
-        </button>
+        <div className={styles.captionInner}>
+          <span className={styles.range}>{rangeLabel}</span>{' '}
+          <span className={styles.hint}>Записаться можно с завтрашнего дня</span>
+        </div>
       </caption>
       <thead>
         <tr>
@@ -90,8 +54,12 @@ export function BookingCalendar({
       </thead>
       <tbody>
         {weeks.map((week) => (
-          <tr key={week[0]}>
-            {week.map((date) => {
+          <tr key={week.find((date) => date !== null) ?? 'blank'}>
+            {week.map((date, index) => {
+              if (date === null) {
+                return <td key={`blank-${index}`} className={styles.blank} aria-hidden="true" />
+              }
+
               const day = dayByDate.get(date)
               const isToday = date === today
               const isAvailable = day !== undefined && !isToday

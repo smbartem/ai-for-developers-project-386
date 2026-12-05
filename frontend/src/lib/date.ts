@@ -25,6 +25,54 @@ export function formatDayMonthRu(date: string): string {
   return `${Number(day)} ${monthName}`
 }
 
+interface DateParts {
+  year: number
+  month: number
+  day: number
+}
+
+function dateParts(date: string): DateParts | null {
+  const [year, month, day] = date.split('-').map(Number)
+
+  if (
+    year === undefined ||
+    month === undefined ||
+    day === undefined ||
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day)
+  ) {
+    return null
+  }
+
+  return { year, month, day }
+}
+
+/**
+ * Форматирует диапазон дат по-русски: `7–20 декабря 2026`,
+ * `27 февраля – 12 марта 2026`, `28 декабря 2026 – 10 января 2027`.
+ */
+export function formatDateRangeRu(start: string, end: string): string {
+  const from = dateParts(start)
+  const to = dateParts(end)
+  const fromMonth = from === null ? undefined : MONTHS_GENITIVE[from.month - 1]
+  const toMonth = to === null ? undefined : MONTHS_GENITIVE[to.month - 1]
+
+  if (from === null || to === null || fromMonth === undefined || toMonth === undefined) {
+    return `${start} – ${end}`
+  }
+
+  if (from.year === to.year && from.month === to.month) {
+    return `${from.day}–${to.day} ${fromMonth} ${from.year}`
+  }
+
+  if (from.year === to.year) {
+    return `${from.day} ${fromMonth} – ${to.day} ${toMonth} ${from.year}`
+  }
+
+  return `${from.day} ${fromMonth} ${from.year} – ${to.day} ${toMonth} ${to.year}`
+}
+
 /** Форматирует дату `YYYY-MM-DD` по-русски: `7 декабря 2026`. */
 export function formatDateRu(date: string): string {
   const [year, month, day] = date.split('-')
