@@ -1,15 +1,20 @@
 # AGENTS.md
 
 Учебный проект Хекслета «Календарь звонков»: pnpm-workspace из `backend` (Fastify 5) и `frontend`
-(React 19 + Vite 7 + react-router 8). Домена записи и базы данных пока нет: есть статическая главная
-с заглушками разделов и `/api/health`. Не предполагай, что доменный код уже существует.
+(React 19 + Vite 7 + react-router 8). Работает весь сценарий записи: календарь на 14 дней по 18
+Слотов, создание и список Записей в SQLite (`node:sqlite`), страницы `/booking`,
+`/booking/confirm`, `/booking/success` и `/admin`. API описан TypeSpec-контрактом; домен и БД уже
+есть.
 
 ## Команды
 
-- `pnpm check` — гейт CI (lint → format:check → typecheck → test). Запускай перед завершением
-  работы; `pnpm lint:fix` и `pnpm format` чинят большинство ошибок.
+- `pnpm check` — гейт CI (contract:check → lint → format:check → typecheck → test). Запускай перед
+  завершением работы; `pnpm lint:fix` и `pnpm format` чинят большинство ошибок.
 - `pnpm test` — Vitest в обоих пакетах (тесты API и страниц фронтенда). Один файл:
   `pnpm --filter frontend exec vitest run src/pages/HomePage.test.tsx`.
+- `pnpm contract:build` — пересобирает `openapi/booking.openapi.json` и `types/api.d.ts` из
+  `typespec/`; `contract:check` пересобирает их и падает при расхождении с закоммиченными.
+  Сгенерированные артефакты коммитятся, вручную не правятся.
 - `pnpm dev` — оба приложения (web на `:5173`, API на `:3000`); `pnpm dev:api` / `pnpm dev:web` —
   по отдельности. `pnpm start` работает только после `pnpm build`.
 - Версии Node и pnpm зафиксированы (`.nvmrc`, `mise.toml`, `packageManager`): сначала `nvm use`
@@ -18,18 +23,27 @@
 
 ## Архитектура
 
-- `backend/src/app.ts` экспортирует `buildApp()` — Fastify без `listen`, роуты с префиксом
-  `/api`. `backend/src/server.ts` — единственная точка входа (listen, SIGINT/SIGTERM). В тестах
-  используй `app.inject()` и никогда не импортируй `server.ts`: он займёт порт.
+- `backend/src/app.ts` экспортирует `buildApp({ logger, now, dbPath })` — Fastify без `listen`,
+  роуты с префиксом `/api`: `GET /api/health`, `GET /api/slots`, `GET`/`POST /api/bookings`.
+  `now` и `dbPath` — швы для детерминированных тестов; по умолчанию `Date.now` и путь из
+  `DATABASE_PATH`. `backend/src/server.ts` — единственная точка входа (listen, SIGINT/SIGTERM).
+  В тестах используй `buildApp()` + `app.inject()` и никогда не импортируй `server.ts`: он займёт
+  порт.
+- Домен — `backend/src/domain/` (окно записи, сетка Слотов, московское время, валидация Гостя).
+  Хранилище — `backend/src/db/`: SQLite через `node:sqlite`, WAL, одна миграция таблицы `bookings`,
+  атомарная вставка с проверкой занятости. Артефакты контракта —
+  `openapi/booking.openapi.json` и `types/api.d.ts`; типы API импортируй только как
+  `import type { components } from '../../../types/api.js'`.
 - Бэкенд — ESM с `module: NodeNext`: **в относительных импортах нужен суффикс `.js`**
   (`./routes/health.js`), хотя исходник — `.ts`.
 - Vite в dev проксирует `/api` на `http://127.0.0.1:3000`, поэтому фронтенд ходит по относительным
-  `/api/...` и CORS не нужен. Конфиг API — `backend/src/config.ts` (`PORT` / `HOST`; `.env` пока
-  не загружается).
+  `/api/...` и CORS не нужен. Конфиг API — `backend/src/config.ts` (`PORT` / `HOST` /
+  `DATABASE_PATH`; `.env` пока не загружается).
 - Фронтенд: новые файлы клади только в `frontend/src` — иначе они не попадут в typecheck.
   Маршруты собираются в `AppRoutes.tsx`, `App.tsx` подключает `BrowserRouter`, страницы лежат в
-  `pages/`, общие блоки — в `components/`, стили — CSS Modules рядом с компонентом.
-  `vite.config.ts` проверяется отдельным `tsconfig.node.json`.
+  `pages/`, общие блоки — в `components/`, работа с API — в `api/`, календарь/даты/черновик — в
+  `lib/`, стили — CSS Modules рядом с компонентом. `vite.config.ts` проверяется отдельным
+  `tsconfig.node.json`.
 - `pnpm build`: сначала фронтенд (`tsc --noEmit` + `vite build`), затем бэкенд
   (`tsc -p tsconfig.build.json` → `dist`, тесты исключены).
 
