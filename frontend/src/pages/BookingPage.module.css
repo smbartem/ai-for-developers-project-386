@@ -42,6 +42,16 @@
   color: #7f1d1d;
 }
 
+.windowNotice {
+  margin: 0 0 1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--color-accent-soft-border);
+  border-left-width: 0.3rem;
+  border-radius: 0.85rem;
+  background: var(--color-accent-soft);
+  color: var(--color-text);
+}
+
 .columns {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -109,6 +119,10 @@
 }
 
 @media (max-width: 959px) {
+  .booking {
+    padding-bottom: 5.5rem;
+  }
+
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }

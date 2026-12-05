@@ -46,12 +46,13 @@ function createWindowDays(
   startDate: string,
   count: number,
   availableByDate: Readonly<Record<string, number>> = {},
+  defaultAvailable = 18,
 ): SlotDay[] {
   const start = Date.parse(`${startDate}T00:00:00.000Z`)
 
   return Array.from({ length: count }, (_, index) => {
     const date = new Date(start + index * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-    const available = availableByDate[date] ?? 18
+    const available = availableByDate[date] ?? defaultAvailable
     const statuses = Array.from(
       { length: 18 },
       (_, slotIndex): SlotStatus => (slotIndex < available ? 'available' : 'taken'),
@@ -61,6 +62,13 @@ function createWindowDays(
   })
 }
 
+function statusesWithAvailable(available: number): SlotStatus[] {
+  return Array.from(
+    { length: 18 },
+    (_, index): SlotStatus => (index < available ? 'available' : 'taken'),
+  )
+}
+
 // Окно 27 февраля — 12 марта пересекает границу месяца.
 const monthResponse: SlotsResponse = {
   timezone: 'Europe/Moscow',
@@ -68,6 +76,30 @@ const monthResponse: SlotsResponse = {
     '2026-02-27': 3,
     '2026-03-12': 0,
   }),
+}
+
+const slotPanelResponse: SlotsResponse = {
+  timezone: 'Europe/Moscow',
+  days: [
+    createDay(
+      '2026-12-07',
+      Array.from({ length: 18 }, (_, index): SlotStatus => (index === 1 ? 'taken' : 'available')),
+    ),
+    createDay('2026-12-08', statusesWithAvailable(5)),
+  ],
+}
+
+const bookedDayResponse: SlotsResponse = {
+  timezone: 'Europe/Moscow',
+  days: [
+    createDay('2026-12-07', statusesWithAvailable(0)),
+    createDay('2026-12-08', statusesWithAvailable(18)),
+  ],
+}
+
+const bookedWindowResponse: SlotsResponse = {
+  timezone: 'Europe/Moscow',
+  days: createWindowDays('2026-12-07', 14, {}, 0),
 }
 
 const loadErrorMessage =
@@ -364,5 +396,157 @@ describe('Страница записи', () => {
     expect(
       within(table).getByRole('button', { name: '5 марта, четверг, 18 свободных слотов' }),
     ).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('UI-03: показывает 18 слотов по возрастанию, занятые недоступны', async () => {
+    const fetchMock = stubSlotsFetch(slotPanelResponse)
+    renderBooking('/booking?date=2026-12-07')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+
+    const group = await screen.findByRole('group', { name: 'Слоты на 7 декабря' })
+    const radios = within(group).getAllByRole('radio')
+
+    expect(radios).toHaveLength(18)
+    const startsAtValues = radios.map((radio) => (radio as HTMLInputElement).value)
+    expect(startsAtValues).toEqual([...startsAtValues].sort())
+
+    expect(radios[0]).toHaveAccessibleName('09:00–09:30, свободно')
+    expect(radios[17]).toHaveAccessibleName('17:30–18:00, свободно')
+
+    const taken = within(group).getByRole('radio', { name: '09:30–10:00, занято' })
+    expect(taken).toBeDisabled()
+    expect(within(group).getAllByText('Занято')).toHaveLength(1)
+    expect(within(group).getAllByText('Свободно')).toHaveLength(17)
+
+    expect(within(group).queryAllByRole('radio', { checked: true })).toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Продолжить' })).toBeDisabled()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('UI-03: выбор слота включает «Продолжить» и ведёт на подтверждение', async () => {
+    stubSlotsFetch(slotPanelResponse)
+    const user = userEvent.setup()
+    renderBooking('/booking?date=2026-12-07')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+    const group = await screen.findByRole('group', { name: 'Слоты на 7 декабря' })
+
+    await user.click(within(group).getByRole('radio', { name: '09:00–09:30, свободно' }))
+
+    expect(within(group).getByRole('radio', { name: '09:00–09:30, свободно' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Продолжить' })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+
+    expect(currentLocation()).toHaveTextContent(
+      '/booking/confirm?date=2026-12-07&startsAt=2026-12-07T06:00:00.000Z',
+    )
+  })
+
+  it('UI-04: смена дня сбрасывает слот и обновляет счётчик без запроса', async () => {
+    const fetchMock = stubSlotsFetch(slotPanelResponse)
+    const user = userEvent.setup()
+    renderBooking('/booking?date=2026-12-07&startsAt=2026-12-07T06:00:00.000Z')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+    expect(await screen.findByText('Свободно 17')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('group', { name: 'Слоты на 7 декабря' })).getByRole('radio', {
+        name: '09:00–09:30, свободно',
+      }),
+    ).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Продолжить' })).toBeEnabled()
+
+    const table = screen.getByRole('table', { name: /Декабрь 2026/ })
+    await user.click(within(table).getByRole('button', { name: /^8 декабря, вторник/ }))
+
+    expect(await screen.findByText('Свободно 5')).toBeInTheDocument()
+    const nextGroup = await screen.findByRole('group', { name: 'Слоты на 8 декабря' })
+    expect(within(nextGroup).queryAllByRole('radio', { checked: true })).toHaveLength(0)
+    expect(within(nextGroup).getAllByRole('radio')).toHaveLength(18)
+    expect(screen.getByRole('button', { name: 'Продолжить' })).toBeDisabled()
+    expect(screen.getByText(/Выбранное время/)).toHaveTextContent('—')
+
+    expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-08')
+    expect(currentLocation()).not.toHaveTextContent('startsAt=')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('UI-05: «Информация» показывает дату, время, «Свободно N», «30 минут» и таймзону', async () => {
+    stubSlotsFetch(slotPanelResponse)
+    renderBooking('/booking?date=2026-12-07&startsAt=2026-12-07T06:00:00.000Z')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+
+    expect(await screen.findByText('7 декабря 2026')).toBeInTheDocument()
+    const info = screen.getByRole('region', { name: 'Информация' })
+    expect(within(info).getByText('7 декабря 2026')).toBeInTheDocument()
+    expect(within(info).getByText('09:00')).toBeInTheDocument()
+    expect(within(info).getByText('Свободно 17')).toBeInTheDocument()
+    expect(within(info).getByText('30 минут')).toBeInTheDocument()
+    expect(await screen.findByText('Время — Москва (UTC+3)')).toBeInTheDocument()
+  })
+
+  it('UI-05: неизвестную IANA-зону показывает как есть', async () => {
+    stubSlotsFetch({ timezone: 'Asia/Tokyo', days: slotPanelResponse.days })
+    renderBooking('/booking?date=2026-12-07')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+    expect(await screen.findByText('Время — Asia/Tokyo')).toBeInTheDocument()
+  })
+
+  it('UI-06: день без свободных слотов показывает текст и блокирует продолжение', async () => {
+    stubSlotsFetch(bookedDayResponse)
+    renderBooking('/booking?date=2026-12-07')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+
+    const group = await screen.findByRole('group', { name: 'Слоты на 7 декабря' })
+    const radios = within(group).getAllByRole('radio')
+    expect(radios).toHaveLength(18)
+    for (const radio of radios) {
+      expect(radio).toBeDisabled()
+    }
+
+    expect(within(group).getAllByText('Занято')).toHaveLength(18)
+    expect(screen.getByText('На этот день нет свободных слотов')).toBeInTheDocument()
+    expect(screen.getByText('Свободно 0')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Продолжить' })).toBeDisabled()
+    expect(
+      screen.queryByText('На ближайшие две недели свободных слотов нет'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('UI-06: если заняты все 14 дней, показывает баннер и текст дня', async () => {
+    stubSlotsFetch(bookedWindowResponse)
+    renderBooking('/booking?date=2026-12-07')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+
+    expect(screen.getByText('На ближайшие две недели свободных слотов нет')).toBeInTheDocument()
+    expect(await screen.findByText('На этот день нет свободных слотов')).toBeInTheDocument()
+    expect(screen.getByText('Свободно 0')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Продолжить' })).toBeDisabled()
+  })
+
+  it('UI-12: слоты — радиогруппа, выбор озвучивается через aria-live', async () => {
+    stubSlotsFetch(slotPanelResponse)
+    const user = userEvent.setup()
+    renderBooking('/booking?date=2026-12-07')
+
+    expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 2, name: 'Информация' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Календарь' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Статус слотов' })).toBeInTheDocument()
+
+    const group = await screen.findByRole('group', { name: 'Слоты на 7 декабря' })
+    expect(within(group).getAllByRole('radio')).toHaveLength(18)
+
+    await user.click(within(group).getByRole('radio', { name: '09:00–09:30, свободно' }))
+
+    expect(screen.getByText('Выбрано 09:00–09:30')).toHaveAttribute('aria-live', 'polite')
   })
 })
