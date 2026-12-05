@@ -14,6 +14,8 @@ export default tseslint.config(
       '.bin/**',
       '.agents/**',
       '.scratch/**',
+      'openapi/**',
+      'types/api.d.ts',
     ],
   },
   js.configs.recommended,
@@ -39,7 +41,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['*.{js,ts}', '*.config.{js,ts}', 'frontend/*.config.{js,ts}'],
+    files: ['*.{js,ts}', '*.config.{js,ts}', 'frontend/*.config.{js,ts}', 'scripts/**/*.mjs'],
     languageOptions: {
       globals: globals.node,
     },

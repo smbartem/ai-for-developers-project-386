@@ -1,0 +1,679 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "Calendar Booking API",
+    "version": "1.0.0",
+    "description": "API «Календарь звонков»: расписание слотов и записи гостей.\n\nВсе ответы отдаются с заголовком `Cache-Control: no-store`.\nНеизвестный маршрут или метод возвращает `404 NOT_FOUND` в общем конверте ошибок."
+  },
+  "tags": [],
+  "paths": {
+    "/api/bookings": {
+      "get": {
+        "operationId": "Bookings_list",
+        "description": "Вернуть предстоящие записи по возрастанию времени начала.\n\nНачавшиеся записи в список не попадают. Пустой список — `200` с\n`items: []` и `total: 0`.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Размер страницы, от 1 до 200.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50
+            },
+            "explode": false
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "description": "Смещение страницы, начиная с 0.",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0,
+              "default": 0
+            },
+            "explode": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Успешный ответ `GET /api/bookings`.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`400 VALIDATION_FAILED` — «Проверьте поля формы.».",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`500 INTERNAL_ERROR` — «Не удалось выполнить запрос. Попробуйте ещё раз.».",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`503 SERVICE_UNAVAILABLE` — «Сервис временно недоступен, попробуйте ещё раз.».",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "Bookings_create",
+        "description": "Создать запись на свободный слот.\n\nПервое создание — `201` с записью. Повтор с тем же `startsAt` и тем же\nнормализованным email — `200` с той же записью. Совпадение старта с другим\nemail — `409 SLOT_TAKEN`; недоступный слот — `422 SLOT_UNAVAILABLE`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Повторная идемпотентная запись: `200` с той же записью.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Запись создана: `201`.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`400 VALIDATION_FAILED` — «Проверьте поля формы.».",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`409 SLOT_TAKEN` — «Это время уже занято. Выберите другой слот.».",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`422 SLOT_UNAVAILABLE` — «Это время недоступно для записи. Выберите другое.».",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`503 SERVICE_UNAVAILABLE` — «Сервис временно недоступен, попробуйте ещё раз.».",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBookingRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "operationId": "Health_read",
+        "description": "Вернуть `{ status: \"ok\" }` без неконтрактных полей.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Успешный ответ `GET /api/health`.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/slots": {
+      "get": {
+        "operationId": "Slots_list",
+        "description": "Вернуть всё окно записи одним ответом: 14 дней по 18 слотов.\n\nЗапрос не принимает query-параметров: ни даты, ни таймзоны.\nЗанятые слоты остаются в ответе со статусом `taken`.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Успешный ответ `GET /api/slots`.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotsResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`500 INTERNAL_ERROR` — «Не удалось выполнить запрос. Попробуйте ещё раз.».",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`503 SERVICE_UNAVAILABLE` — «Сервис временно недоступен, попробуйте ещё раз.».",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "Ответы API нельзя кэшировать: расписание и записи меняются.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Booking": {
+        "type": "object",
+        "required": [
+          "id",
+          "startsAt",
+          "endsAt",
+          "guestName",
+          "guestEmail",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "UUIDv4 записи."
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Начало записи в ISO 8601 UTC с `Z`."
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Окончание записи: `startsAt + 30 минут`."
+          },
+          "guestName": {
+            "type": "string",
+            "description": "Имя гостя после trim, 1–100 символов."
+          },
+          "guestEmail": {
+            "type": "string",
+            "description": "Email гостя после trim и приведения к нижнему регистру, 3–254 символа."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Дата создания записи в ISO 8601 UTC с `Z`."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Запись гостя на слот."
+      },
+      "BookingsResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset",
+          "timezone"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Booking"
+            },
+            "description": "Предстоящие записи по возрастанию времени начала."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Общее число предстоящих записей."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Размер страницы, 1–200."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Смещение страницы, начиная с 0."
+          },
+          "timezone": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TimezoneName"
+              }
+            ],
+            "description": "Таймзона отображения расписания."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Конверт списка предстоящих записей."
+      },
+      "CreateBookingRequest": {
+        "type": "object",
+        "required": [
+          "startsAt",
+          "guestName",
+          "guestEmail"
+        ],
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Начало выбранного слота. Клиент отправляет `startsAt` из ответа слотов\nбез пересчёта."
+          },
+          "guestName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Имя гостя после trim, 1–100 символов."
+          },
+          "guestEmail": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 254,
+            "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+            "description": "Email гостя после trim и приведения к нижнему регистру, 3–254 символа."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Тело создания записи."
+      },
+      "ErrorBody": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              }
+            ],
+            "description": "Машиночитаемый код ошибки."
+          },
+          "message": {
+            "type": "string",
+            "description": "Русский текст ошибки для пользователя."
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Невалидные поля формы; только для `VALIDATION_FAILED`."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Тело ошибки API.\n\n`details` присутствует только у `VALIDATION_FAILED` и содержит карту\n«поле → русский текст ошибки»."
+      },
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "VALIDATION_FAILED",
+          "NOT_FOUND",
+          "SLOT_TAKEN",
+          "SLOT_UNAVAILABLE",
+          "INTERNAL_ERROR",
+          "SERVICE_UNAVAILABLE"
+        ],
+        "description": "Машиночитаемый код ошибки API.\n\nКарта кодов и русских текстов:\n- `VALIDATION_FAILED` — «Проверьте поля формы.»\n- `NOT_FOUND` — «Запрос не найден.»\n- `SLOT_TAKEN` — «Это время уже занято. Выберите другой слот.»\n- `SLOT_UNAVAILABLE` — «Это время недоступно для записи. Выберите другое.»\n- `INTERNAL_ERROR` — «Не удалось выполнить запрос. Попробуйте ещё раз.»\n- `SERVICE_UNAVAILABLE` — «Сервис временно недоступен, попробуйте ещё раз.»"
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              }
+            ],
+            "description": "Тело ошибки."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Общий конверт ошибки API.\n\nИспользуется всеми ошибочными ответами, включая глобальный\n`404 NOT_FOUND` для неизвестного маршрута или метода."
+      },
+      "HealthResponse": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ],
+            "description": "Признак работающего API."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Ответ проверки живости API."
+      },
+      "Slot": {
+        "type": "object",
+        "required": [
+          "startsAt",
+          "endsAt",
+          "status"
+        ],
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Начало слота в ISO 8601 UTC с `Z`."
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Окончание слота: `startsAt + 30 минут`."
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SlotStatus"
+              }
+            ],
+            "description": "Статус слота."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Один слот записи."
+      },
+      "SlotDay": {
+        "type": "object",
+        "required": [
+          "date",
+          "slots"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "Дата дня в таймзоне владельца, формат `YYYY-MM-DD`."
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            },
+            "description": "Слоты дня по возрастанию времени."
+          }
+        },
+        "additionalProperties": false,
+        "description": "День окна записи."
+      },
+      "SlotStatus": {
+        "type": "string",
+        "enum": [
+          "available",
+          "taken"
+        ],
+        "description": "Статус слота."
+      },
+      "SlotsResponse": {
+        "type": "object",
+        "required": [
+          "timezone",
+          "days"
+        ],
+        "properties": {
+          "timezone": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TimezoneName"
+              }
+            ],
+            "description": "Таймзона отображения расписания."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotDay"
+            },
+            "description": "Дни окна записи по возрастанию даты."
+          }
+        },
+        "additionalProperties": false,
+        "description": "Ответ со всем окном записи: 14 дней по 18 слотов."
+      },
+      "TimezoneName": {
+        "type": "string",
+        "description": "Таймзона отображения расписания. В MVP всегда `Europe/Moscow`."
+      }
+    }
+  }
+}
