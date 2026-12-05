@@ -300,6 +300,7 @@ describe('Страница записи', () => {
     renderBooking('/booking?date=2026-02-27')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
+    await screen.findByRole('table', { name: /Февраль 2026/ })
 
     const previous = screen.getByRole('button', { name: 'Предыдущий месяц' })
     const next = screen.getByRole('button', { name: 'Следующий месяц' })
@@ -333,7 +334,7 @@ describe('Страница записи', () => {
     renderBooking('/booking?date=2026-02-27&startsAt=2026-02-27T06:00:00.000Z')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
-    expect(screen.getByText('09:00')).toBeInTheDocument()
+    expect(await screen.findByText('09:00')).toBeInTheDocument()
 
     const table = await screen.findByRole('table', { name: /Февраль 2026/ })
     await user.click(
