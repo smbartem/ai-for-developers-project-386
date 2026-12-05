@@ -33,3 +33,44 @@ export function formatTime(isoDateTime: string, timeZone: string): string {
     timeZone,
   }).format(new Date(isoDateTime))
 }
+
+interface DateTimeParts {
+  year: string
+  month: string
+  day: string
+  hour: string
+  minute: string
+}
+
+function dateTimeParts(isoDateTime: string, timeZone: string): DateTimeParts {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(isoDateTime))
+  const values = new Map(parts.map((part) => [part.type, part.value]))
+
+  return {
+    year: values.get('year') ?? '',
+    month: values.get('month') ?? '',
+    day: values.get('day') ?? '',
+    hour: values.get('hour') ?? '',
+    minute: values.get('minute') ?? '',
+  }
+}
+
+/** Форматирует старт Слота в таймзоне расписания: `YYYY-MM-DD-HH:mm`. */
+export function formatSlotDateTime(isoDateTime: string, timeZone: string): string {
+  const { year, month, day, hour, minute } = dateTimeParts(isoDateTime, timeZone)
+  return `${year}-${month}-${day}-${hour}:${minute}`
+}
+
+/** Форматирует дату создания Записи в таймзоне расписания: `DD.MM.YYYY, HH:mm`. */
+export function formatCreatedAt(isoDateTime: string, timeZone: string): string {
+  const { year, month, day, hour, minute } = dateTimeParts(isoDateTime, timeZone)
+  return `${day}.${month}.${year}, ${hour}:${minute}`
+}
