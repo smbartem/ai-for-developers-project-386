@@ -44,20 +44,19 @@ export function BookingConfirmPage() {
   const [errors, setErrors] = useState<GuestErrors>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const requestedVersion = useRef<number | null>(null)
+  const slotsRequest = useRef<{ version: number; promise: Promise<SlotsResponse> } | null>(null)
 
   const date = searchParams.get('date')
   const startsAt = searchParams.get('startsAt')
 
   useEffect(() => {
-    if (requestedVersion.current === requestVersion) {
-      return
-    }
-
-    requestedVersion.current = requestVersion
     let isActive = true
 
-    getSlots()
+    if (slotsRequest.current?.version !== requestVersion) {
+      slotsRequest.current = { version: requestVersion, promise: getSlots() }
+    }
+
+    slotsRequest.current.promise
       .then((data) => {
         if (isActive) {
           setSchedule({ status: 'ready', data })
