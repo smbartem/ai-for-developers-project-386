@@ -75,6 +75,12 @@ function dateTimeParts(isoDateTime: string, timeZone: string): DateTimeParts {
   }
 }
 
+/** Форматирует дату ISO-времени в таймзоне расписания: `YYYY-MM-DD`. */
+export function formatDateInTimeZone(isoDateTime: string, timeZone: string): string {
+  const { year, month, day } = dateTimeParts(isoDateTime, timeZone)
+  return `${year}-${month}-${day}`
+}
+
 /** Форматирует диапазон Слота в таймзоне расписания: `09:00–09:30`. */
 export function formatSlotRange(startsAt: string, endsAt: string, timeZone: string): string {
   return `${formatTime(startsAt, timeZone)}–${formatTime(endsAt, timeZone)}`

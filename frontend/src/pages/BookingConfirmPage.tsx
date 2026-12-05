@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import type { Slot, SlotDay, SlotsResponse } from '../../../types/api-types'
 import { createBooking, getSlots } from '../api/client'
+import { ApiError } from '../api/errors'
 import { useBookingFlow } from '../lib/bookingFlow'
 import {
   validateGuestDraft,
@@ -34,7 +35,7 @@ function findAvailableSlot(day: SlotDay | undefined, startsAt: string): Slot | u
 export function BookingConfirmPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { draft, updateDraft, setBooking } = useBookingFlow()
+  const { draft, updateDraft, setBooking, setNotice } = useBookingFlow()
   const headingRef = useRef<HTMLHeadingElement>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const emailRef = useRef<HTMLInputElement>(null)
@@ -149,6 +150,66 @@ export function BookingConfirmPage() {
     setErrors((current) => ({ ...current, guestEmail: undefined }))
   }
 
+  function focusFirstInvalid(nextErrors: GuestErrors): boolean {
+    if (nextErrors.guestName !== undefined) {
+      nameRef.current?.focus()
+      return true
+    }
+
+    if (nextErrors.guestEmail !== undefined) {
+      emailRef.current?.focus()
+      return true
+    }
+
+    return false
+  }
+
+  function sendBooking(bookingDate: string, slotStartsAt: string) {
+    const guestName = draft.guestName.trim()
+    const guestEmail = draft.guestEmail.trim()
+
+    setSubmitError(null)
+    setIsSubmitting(true)
+
+    createBooking({ startsAt: slotStartsAt, guestName, guestEmail })
+      .then((created) => {
+        updateDraft({ guestName, guestEmail })
+        setBooking(created)
+        navigate(ROUTES.bookingSuccess)
+      })
+      .catch((error: unknown) => {
+        setIsSubmitting(false)
+
+        if (error instanceof ApiError) {
+          if (error.status === 400 && error.details !== undefined) {
+            const serverErrors: GuestErrors = {}
+
+            if (error.details.guestName !== undefined) {
+              serverErrors.guestName = error.details.guestName
+            }
+
+            if (error.details.guestEmail !== undefined) {
+              serverErrors.guestEmail = error.details.guestEmail
+            }
+
+            if (focusFirstInvalid(serverErrors)) {
+              setErrors(serverErrors)
+              return
+            }
+          }
+
+          if (error.status === 409 || error.status === 422) {
+            setErrors({})
+            setNotice(error.message)
+            navigate(`${ROUTES.booking}?date=${bookingDate}`)
+            return
+          }
+        }
+
+        setSubmitError(SEND_ERROR_MESSAGE)
+      })
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -159,32 +220,19 @@ export function BookingConfirmPage() {
     const nextErrors = validateGuestDraft(draft)
     setErrors(nextErrors)
 
-    if (nextErrors.guestName !== undefined) {
-      nameRef.current?.focus()
+    if (focusFirstInvalid(nextErrors)) {
       return
     }
 
-    if (nextErrors.guestEmail !== undefined) {
-      emailRef.current?.focus()
+    sendBooking(readyView.date, readyView.slot.startsAt)
+  }
+
+  function handleRetry() {
+    if (isSubmitting || readyView === null) {
       return
     }
 
-    const guestName = draft.guestName.trim()
-    const guestEmail = draft.guestEmail.trim()
-
-    setSubmitError(null)
-    setIsSubmitting(true)
-
-    createBooking({ startsAt: readyView.slot.startsAt, guestName, guestEmail })
-      .then((created) => {
-        updateDraft({ guestName, guestEmail })
-        setBooking(created)
-        navigate(ROUTES.bookingSuccess)
-      })
-      .catch(() => {
-        setSubmitError(SEND_ERROR_MESSAGE)
-        setIsSubmitting(false)
-      })
+    sendBooking(readyView.date, readyView.slot.startsAt)
   }
 
   return (
@@ -234,9 +282,17 @@ export function BookingConfirmPage() {
 
           <form className={styles.form} noValidate onSubmit={handleSubmit}>
             {submitError === null ? null : (
-              <p className={styles.alert} role="alert">
-                {submitError}
-              </p>
+              <div className={styles.alert} role="alert">
+                <p className={styles.alertText}>{submitError}</p>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={handleRetry}
+                  disabled={isSubmitting}
+                >
+                  Повторить
+                </button>
+              </div>
             )}
 
             <div className={styles.field}>

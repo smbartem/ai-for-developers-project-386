@@ -5,6 +5,7 @@ import { getSlots } from '../api/client'
 import { BookingCalendar } from '../components/BookingCalendar'
 import { ScheduleSkeleton } from '../components/ScheduleSkeleton'
 import { SlotsPanel } from '../components/SlotsPanel'
+import { useBookingFlow } from '../lib/bookingFlow'
 import { formatDateRu, formatTime } from '../lib/date'
 import styles from './BookingPage.module.css'
 
@@ -37,15 +38,23 @@ function haveSameSearchParams(left: URLSearchParams, right: URLSearchParams): bo
 
 export function BookingPage() {
   const [searchParams, setSearchParams] = useSearchParams()
+  const { notice, clearNotice } = useBookingFlow()
   const [schedule, setSchedule] = useState<ScheduleState>({ status: 'loading' })
   const [requestVersion, setRequestVersion] = useState(0)
   const handledRequestVersion = useRef<number | null>(null)
   const resolvedData = useRef<SlotsResponse | null>(null)
+  const noticeRef = useRef<HTMLParagraphElement>(null)
 
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [selectedStartsAt, setSelectedStartsAt] = useState<string | null>(null)
   const [dateNotice, setDateNotice] = useState<string | null>(null)
   const [slotNotice, setSlotNotice] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (notice !== null) {
+      noticeRef.current?.focus()
+    }
+  }, [notice])
 
   useEffect(() => {
     if (handledRequestVersion.current === requestVersion) {
@@ -141,6 +150,7 @@ export function BookingPage() {
     setSelectedDate(date)
     setSelectedStartsAt(null)
     setSlotNotice(null)
+    clearNotice()
     setSearchParams({ date }, { replace: true })
   }
 
@@ -151,6 +161,7 @@ export function BookingPage() {
 
     setSelectedStartsAt(startsAt)
     setSlotNotice(null)
+    clearNotice()
     setSearchParams({ date: selectedDate, startsAt }, { replace: true })
   }
 
@@ -165,6 +176,12 @@ export function BookingPage() {
       </p>
 
       {dateNotice === null ? null : <p className={styles.notice}>{dateNotice}</p>}
+
+      {notice === null ? null : (
+        <p ref={noticeRef} className={styles.alert} role="alert" tabIndex={-1}>
+          {notice}
+        </p>
+      )}
 
       {slotNotice === null ? null : (
         <p className={styles.alert} role="alert" tabIndex={-1}>

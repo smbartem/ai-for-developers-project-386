@@ -11,8 +11,12 @@ export interface BookingFlowValue {
   draft: BookingFlowDraft
   /** Успешная Запись; экран успеха рендерится только из неё. */
   booking: Booking | null
+  /** Сообщение после конфликта; показывается баннером на /booking. */
+  notice: string | null
   updateDraft: (patch: Partial<BookingFlowDraft>) => void
   setBooking: (booking: Booking) => void
+  setNotice: (message: string) => void
+  clearNotice: () => void
   reset: () => void
 }
 

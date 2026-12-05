@@ -57,6 +57,10 @@ function stubBookingApi(initial: SlotsResponse = slotsResponse) {
   }
 }
 
+function errorResponse(status: number, code: string, message: string, details?: object) {
+  return new Response(JSON.stringify({ error: { code, message, details } }), { status })
+}
+
 function renderBooking(path = CONFIRM_PATH) {
   return renderWithRouter(
     <>
@@ -73,6 +77,7 @@ function currentLocation() {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe('Подтверждение и успех', () => {
@@ -359,5 +364,258 @@ describe('Подтверждение и успех', () => {
     expect(await screen.findByText('Запись подтверждена. До встречи!')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Записаться ещё' })).toBeInTheDocument()
     expect(screen.queryByText(/бронь|бронирован/i)).not.toBeInTheDocument()
+  })
+
+  it('UI-10: 400 раскладывает details по обоим полям, сохраняет значения и фокусирует имя', async () => {
+    const details = {
+      guestName: 'Сервер: укажите имя.',
+      guestEmail: 'Сервер: укажите корректный email.',
+    }
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return errorResponse(400, 'VALIDATION_FAILED', 'Проверьте поля формы.', details)
+      }
+
+      return new Response(JSON.stringify(slotsResponse))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderBooking()
+
+    await screen.findByRole('heading', { level: 1, name: 'Подтверждение записи' })
+    const name = screen.getByLabelText('Имя')
+    const email = screen.getByLabelText('Email')
+    await user.type(name, 'Иван')
+    await user.type(email, 'ivan@example.com')
+    await user.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(await screen.findByText(details.guestName)).toBeInTheDocument()
+    expect(screen.getByText(details.guestEmail)).toBeInTheDocument()
+    expect(name).toHaveFocus()
+    expect(name).toHaveValue('Иван')
+    expect(email).toHaveValue('ivan@example.com')
+    expect(currentLocation()).toHaveTextContent('/booking/confirm?date=2026-12-07')
+  })
+
+  it('UI-10: 400 с одним полем показывает его ошибку и фокусирует email', async () => {
+    const details = { guestEmail: 'Сервер: укажите корректный email.' }
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        return errorResponse(400, 'VALIDATION_FAILED', 'Проверьте поля формы.', details)
+      }
+
+      return new Response(JSON.stringify(slotsResponse))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderBooking()
+
+    await screen.findByRole('heading', { level: 1, name: 'Подтверждение записи' })
+    const name = screen.getByLabelText('Имя')
+    const email = screen.getByLabelText('Email')
+    await user.type(name, 'Иван')
+    await user.type(email, 'ivan@example.com')
+    await user.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(await screen.findByText(details.guestEmail)).toBeInTheDocument()
+    expect(screen.queryByText('Сервер: укажите имя.')).not.toBeInTheDocument()
+    expect(email).toHaveFocus()
+    expect(name).toHaveValue('Иван')
+    expect(email).toHaveValue('ivan@example.com')
+    expect(currentLocation()).toHaveTextContent('/booking/confirm?date=2026-12-07')
+  })
+
+  it.each([
+    ['409', 'SLOT_TAKEN', 'Это время уже занято. Выберите другой слот.'],
+    ['422', 'SLOT_UNAVAILABLE', 'Это время недоступно для записи. Выберите другое.'],
+  ])(
+    'UI-10: %s показывает текст API баннером, возвращает на /booking без слота и перезапрашивает дни',
+    async (status, code, message) => {
+      const setItem = vi.spyOn(window.sessionStorage, 'setItem')
+      const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          return errorResponse(Number(status), code, message)
+        }
+
+        return new Response(JSON.stringify(slotsResponse))
+      })
+      vi.stubGlobal('fetch', fetchMock)
+
+      const user = userEvent.setup()
+      renderBooking()
+
+      await screen.findByRole('heading', { level: 1, name: 'Подтверждение записи' })
+      await user.type(screen.getByLabelText('Имя'), 'Иван')
+      await user.type(screen.getByLabelText('Email'), 'ivan@example.com')
+      await user.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+      const banner = await screen.findByRole('alert')
+      expect(banner).toHaveTextContent(message)
+      await waitFor(() => {
+        expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-07')
+      })
+      expect(banner).toHaveFocus()
+      expect(currentLocation()).not.toHaveTextContent('startsAt=')
+      expect(
+        screen.getByRole('heading', { level: 1, name: 'Запись на звонок' }),
+      ).toBeInTheDocument()
+
+      const group = await screen.findByRole('group', { name: 'Слоты на 7 декабря' })
+      expect(within(group).queryAllByRole('radio', { checked: true })).toHaveLength(0)
+      expect(screen.getByRole('button', { name: 'Продолжить' })).toBeDisabled()
+
+      const getCalls = fetchMock.mock.calls.filter(([, init]) => init?.method !== 'POST')
+      expect(getCalls).toHaveLength(2)
+      expect(setItem).not.toHaveBeenCalled()
+
+      await user.click(within(group).getByRole('radio', { name: '09:00–09:30, свободно' }))
+      await user.click(screen.getByRole('button', { name: 'Продолжить' }))
+
+      await screen.findByRole('heading', { level: 1, name: 'Подтверждение записи' })
+      expect(screen.getByLabelText('Имя')).toHaveValue('Иван')
+      expect(screen.getByLabelText('Email')).toHaveValue('ivan@example.com')
+      expect(setItem).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    {
+      label: '500',
+      fail: () =>
+        errorResponse(500, 'INTERNAL_ERROR', 'Не удалось выполнить запрос. Попробуйте ещё раз.'),
+    },
+    {
+      label: '503',
+      fail: () =>
+        errorResponse(
+          503,
+          'SERVICE_UNAVAILABLE',
+          'Сервис временно недоступен, попробуйте ещё раз.',
+        ),
+    },
+    {
+      label: 'сеть',
+      fail: () => {
+        throw new TypeError('Failed to fetch')
+      },
+    },
+  ])('UI-10: $label показывает баннер и «Повторить», не теряя значения', async ({ fail }) => {
+    let postAttempts = 0
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        postAttempts += 1
+
+        if (postAttempts === 1) {
+          return fail()
+        }
+
+        return new Response(JSON.stringify(booking), { status: 201 })
+      }
+
+      return new Response(JSON.stringify(slotsResponse))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderBooking()
+
+    await screen.findByRole('heading', { level: 1, name: 'Подтверждение записи' })
+    await user.type(screen.getByLabelText('Имя'), 'Иван')
+    await user.type(screen.getByLabelText('Email'), 'ivan@example.com')
+    await user.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(await screen.findByText('Не удалось отправить. Попробуйте ещё раз.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Имя')).toHaveValue('Иван')
+    expect(screen.getByLabelText('Email')).toHaveValue('ivan@example.com')
+    expect(currentLocation()).toHaveTextContent('/booking/confirm?date=2026-12-07')
+
+    const retry = screen.getByRole('button', { name: 'Повторить' })
+    await user.click(retry)
+
+    const posts = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
+    expect(posts).toHaveLength(2)
+    expect(JSON.parse(String(posts[0]?.[1]?.body))).toEqual({
+      startsAt: '2026-12-07T06:00:00.000Z',
+      guestName: 'Иван',
+      guestEmail: 'ivan@example.com',
+    })
+    expect(JSON.parse(String(posts[1]?.[1]?.body))).toEqual({
+      startsAt: '2026-12-07T06:00:00.000Z',
+      guestName: 'Иван',
+      guestEmail: 'ivan@example.com',
+    })
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Запись подтверждена. До встречи!' }),
+    ).toBeInTheDocument()
+  })
+
+  it('UI-14: после успеха перезапрашивает слоты и показывает обновлённое «Свободно N»', async () => {
+    const updatedSlots: SlotsResponse = {
+      timezone: 'Europe/Moscow',
+      days: [createDay('2026-12-07', ['taken', 'available', 'taken'])],
+    }
+    let created = false
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        created = true
+        return new Response(JSON.stringify(booking), { status: 201 })
+      }
+
+      return new Response(JSON.stringify(created ? updatedSlots : slotsResponse))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderBooking()
+
+    await screen.findByRole('heading', { level: 1, name: 'Подтверждение записи' })
+    await user.type(screen.getByLabelText('Имя'), 'Иван')
+    await user.type(screen.getByLabelText('Email'), 'ivan@example.com')
+    await user.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Запись подтверждена. До встречи!' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Свободно 1')).toBeInTheDocument()
+    expect(screen.getByText('7 декабря 2026')).toBeInTheDocument()
+    expect(screen.getByText('09:00–09:30')).toBeInTheDocument()
+    expect(screen.getByText('30 минут')).toBeInTheDocument()
+
+    const getCalls = fetchMock.mock.calls.filter(([, init]) => init?.method !== 'POST')
+    expect(getCalls).toHaveLength(2)
+  })
+
+  it('UI-14: при сбое перезапроса показывает успех и «—» вместо числа свободных', async () => {
+    let created = false
+    const fetchMock = vi.fn(async (_input: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        created = true
+        return new Response(JSON.stringify(booking), { status: 201 })
+      }
+
+      if (created) {
+        throw new TypeError('Failed to fetch')
+      }
+
+      return new Response(JSON.stringify(slotsResponse))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const user = userEvent.setup()
+    renderBooking()
+
+    await screen.findByRole('heading', { level: 1, name: 'Подтверждение записи' })
+    await user.type(screen.getByLabelText('Имя'), 'Иван')
+    await user.type(screen.getByLabelText('Email'), 'ivan@example.com')
+    await user.click(screen.getByRole('button', { name: 'Подтвердить запись' }))
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Запись подтверждена. До встречи!' }),
+    ).toBeInTheDocument()
+    expect(await screen.findByText('Свободно —')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Записаться ещё' })).toBeInTheDocument()
   })
 })
