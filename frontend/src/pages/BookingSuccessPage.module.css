@@ -19,6 +19,29 @@
   outline: none;
 }
 
+.info {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-muted);
+}
+
+.infoTitle {
+  margin: 0 0 0.75rem;
+  font-size: 1.125rem;
+  line-height: 1.25;
+  color: var(--color-heading);
+}
+
+.infoLine {
+  margin: 0 0 0.5rem;
+  color: var(--color-text);
+}
+
+.infoLine:last-child {
+  margin-bottom: 0;
+}
+
 .button {
   display: inline-flex;
   align-items: center;
