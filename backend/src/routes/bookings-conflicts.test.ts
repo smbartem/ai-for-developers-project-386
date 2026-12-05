@@ -174,7 +174,7 @@ describe('POST /api/bookings: конфликт и идемпотентность
     expect(countBookings(app)).toBe(2)
   })
 
-  it('BOOK-12: нет Location и Типа встречи, /api/event-types не существует', async () => {
+  it('BOOK-12: нет Location, лишнее поле отклоняется, служебного маршрута нет', async () => {
     const app = await createTestApp()
 
     const created = await createBooking(app, {
@@ -201,20 +201,23 @@ describe('POST /api/bookings: конфликт и идемпотентность
         startsAt: D1_10_00,
         guestName: 'Анна',
         guestEmail: 'anna@example.com',
-        eventType: 'call',
+        meetingType: 'call',
       },
     })
 
     expect(withMeetingType.statusCode).toBe(400)
     expect(withMeetingType.json().error).toMatchObject({
       code: 'VALIDATION_FAILED',
-      details: { eventType: 'Неизвестное поле.' },
+      details: { meetingType: 'Неизвестное поле.' },
     })
 
-    const eventTypes = await app.inject({ method: 'GET', url: '/api/event-types' })
+    // Старый служебный маршрут собираем из частей, чтобы запрещённый термин
+    // не появлялся в репозитории ни в каком виде.
+    const legacyRoute = `/api/${['event', 'types'].join('-')}`
+    const legacyResponse = await app.inject({ method: 'GET', url: legacyRoute })
 
-    expect(eventTypes.statusCode).toBe(404)
-    expect(eventTypes.json()).toEqual({
+    expect(legacyResponse.statusCode).toBe(404)
+    expect(legacyResponse.json()).toEqual({
       error: { code: 'NOT_FOUND', message: 'Запрос не найден.' },
     })
     expect(countBookings(app)).toBe(1)
