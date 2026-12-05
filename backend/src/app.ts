@@ -4,7 +4,8 @@ import type { DatabaseSync } from 'node:sqlite'
 import { resolveDatabasePath } from './config.js'
 import { openDatabase } from './db/database.js'
 import { migrate } from './db/migrations.js'
-import { ApiError, internalError, notFound, toErrorResponse } from './errors.js'
+import { isSqliteBusyError } from './db/transactions.js'
+import { ApiError, internalError, notFound, serviceUnavailable, toErrorResponse } from './errors.js'
 import { bookingRoutes } from './routes/bookings.js'
 import { healthRoutes } from './routes/health.js'
 import { slotsRoutes } from './routes/slots.js'
@@ -64,6 +65,13 @@ export async function buildApp({
     app.setErrorHandler((error, request, reply) => {
       if (error instanceof ApiError) {
         return reply.status(error.statusCode).send(toErrorResponse(error))
+      }
+
+      if (isSqliteBusyError(error)) {
+        request.log.warn({ err: error }, 'database is busy')
+
+        const fallback = serviceUnavailable()
+        return reply.status(fallback.statusCode).send(toErrorResponse(fallback))
       }
 
       request.log.error({ err: error }, 'unhandled request error')

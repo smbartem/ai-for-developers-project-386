@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { FastifyPluginAsync } from 'fastify'
 
 import type { components } from '../../../types/api.js'
-import { findBookingByStartsAt, insertBooking, toApiBooking } from '../db/bookings.js'
+import { createBooking, toApiBooking } from '../db/bookings.js'
 import {
   getSlotUnavailabilityReason,
   normalizeGuestEmail,
@@ -85,17 +85,6 @@ export const bookingRoutes: FastifyPluginAsync = async (app) => {
       throw slotUnavailable()
     }
 
-    const existing = findBookingByStartsAt(app.db, input.startsAt)
-
-    if (existing !== undefined) {
-      if (existing.guestEmail === input.guestEmail) {
-        reply.status(200)
-        return toApiBooking(existing)
-      }
-
-      throw slotTaken()
-    }
-
     const booking = {
       id: randomUUID(),
       startsAt: input.startsAt,
@@ -104,9 +93,14 @@ export const bookingRoutes: FastifyPluginAsync = async (app) => {
       createdAt: app.now(),
     }
 
-    insertBooking(app.db, booking)
-    reply.status(201)
+    const result = createBooking(app.db, booking)
 
-    return toApiBooking(booking)
+    if (result.outcome === 'conflict') {
+      throw slotTaken()
+    }
+
+    reply.status(result.outcome === 'created' ? 201 : 200)
+
+    return toApiBooking(result.booking)
   })
 }
