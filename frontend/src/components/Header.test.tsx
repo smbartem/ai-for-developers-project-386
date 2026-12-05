@@ -15,7 +15,10 @@ describe('Header', () => {
 
     expect(screen.getByRole('link', { name: 'Календарь звонков' })).toHaveAttribute('href', '/')
     expect(screen.getByRole('link', { name: 'Записаться' })).toHaveAttribute('href', '/booking')
-    expect(screen.getByRole('link', { name: 'Админка' })).toHaveAttribute('href', '/admin')
+    expect(screen.getByRole('link', { name: 'Предстоящие записи' })).toHaveAttribute(
+      'href',
+      '/admin',
+    )
   })
 
   it('открывает и закрывает меню по клику', async () => {
@@ -114,13 +117,18 @@ describe('Header', () => {
     renderWithRouter(<Header />, '/booking')
 
     expect(screen.getByRole('link', { name: 'Записаться' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'Админка' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Предстоящие записи' })).not.toHaveAttribute(
+      'aria-current',
+    )
   })
 
   it('подсвечивает админку на её странице', () => {
     renderWithRouter(<Header />, '/admin')
 
-    expect(screen.getByRole('link', { name: 'Админка' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Предстоящие записи' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
     expect(screen.getByRole('link', { name: 'Записаться' })).not.toHaveAttribute('aria-current')
   })
 
@@ -128,6 +136,8 @@ describe('Header', () => {
     renderWithRouter(<Header />, '/')
 
     expect(screen.getByRole('link', { name: 'Записаться' })).not.toHaveAttribute('aria-current')
-    expect(screen.getByRole('link', { name: 'Админка' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Предстоящие записи' })).not.toHaveAttribute(
+      'aria-current',
+    )
   })
 })

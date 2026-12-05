@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SlotsResponse } from '../../types/api-types'
+import type { BookingsResponse, SlotsResponse } from '../../types/api-types'
 import { renderWithRouter } from './test/renderWithRouter'
 import { AppRoutes } from './AppRoutes'
 
@@ -12,6 +12,21 @@ afterEach(() => {
 const slotsResponse: SlotsResponse = {
   timezone: 'Europe/Moscow',
   days: [{ date: '2026-12-07', slots: [] }],
+}
+
+const emptyBookingsResponse: BookingsResponse = {
+  items: [],
+  total: 0,
+  limit: 50,
+  offset: 0,
+  timezone: 'Europe/Moscow',
+}
+
+function stubBookingsFetch(response: BookingsResponse = emptyBookingsResponse) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(JSON.stringify(response))),
+  )
 }
 
 function renderApp(initialPath = '/') {
@@ -39,20 +54,24 @@ describe('App', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Запись на звонок' })).toBeInTheDocument()
   })
 
-  it('открывает админку из шапки', async () => {
+  it('открывает предстоящие записи из шапки', async () => {
     const user = userEvent.setup()
+    stubBookingsFetch()
     renderApp()
 
-    await user.click(screen.getByRole('link', { name: 'Админка' }))
+    await user.click(screen.getByRole('link', { name: 'Предстоящие записи' }))
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Админка' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Предстоящие записи' }),
+    ).toBeInTheDocument()
   })
 
   it('переносит фокус в основной контент после перехода', async () => {
     const user = userEvent.setup()
+    stubBookingsFetch()
     renderApp()
 
-    await user.click(screen.getByRole('link', { name: 'Админка' }))
+    await user.click(screen.getByRole('link', { name: 'Предстоящие записи' }))
 
     expect(screen.getByRole('main')).toHaveFocus()
   })
