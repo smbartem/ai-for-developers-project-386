@@ -5,6 +5,7 @@ import { getBookings } from '../api/client'
 import { BookingCard } from '../components/BookingCard'
 import { BookingsSkeleton } from '../components/BookingsSkeleton'
 import { DEFAULT_TIME_ZONE, formatTimezoneLabel } from '../lib/timezone'
+import { useLatestRequest } from '../lib/useLatestRequest'
 import { ROUTES } from '../routes'
 import styles from './AdminPage.module.css'
 
@@ -35,7 +36,7 @@ export function AdminPage() {
   const loadMoreButtonRef = useRef<HTMLButtonElement>(null)
   const refreshButtonRef = useRef<HTMLButtonElement>(null)
   const focusTargetRef = useRef<FocusTarget | null>(null)
-  const requestIdRef = useRef(0)
+  const runRequest = useLatestRequest()
 
   useEffect(() => {
     const target = focusTargetRef.current
@@ -55,14 +56,8 @@ export function AdminPage() {
   }
 
   useEffect(() => {
-    const requestId = ++requestIdRef.current
-
-    getBookings({ limit: PAGE_SIZE, offset: 0 })
-      .then((data) => {
-        if (requestId !== requestIdRef.current) {
-          return
-        }
-
+    void runRequest(() => getBookings({ limit: PAGE_SIZE, offset: 0 }), {
+      onData(data) {
         setTimeZone(data.timezone)
         setBookings({
           status: 'ready',
@@ -71,18 +66,13 @@ export function AdminPage() {
           timezone: data.timezone,
         })
         setLiveMessage('Записи загружены')
-      })
-      .catch(() => {
-        if (requestId === requestIdRef.current) {
-          setBookings({ status: 'error' })
-          setLiveMessage('')
-        }
-      })
-
-    return () => {
-      requestIdRef.current += 1
-    }
-  }, [requestVersion])
+      },
+      onError() {
+        setBookings({ status: 'error' })
+        setLiveMessage('')
+      },
+    })
+  }, [requestVersion, runRequest])
 
   function reload() {
     setBookings({ status: 'loading' })
@@ -98,18 +88,13 @@ export function AdminPage() {
       return
     }
 
-    const requestId = ++requestIdRef.current
     setRefreshing(true)
     setRefreshError(false)
     setLoadMoreError(false)
     setLoadingMore(false)
 
-    getBookings({ limit: PAGE_SIZE, offset: 0 })
-      .then((data) => {
-        if (requestId !== requestIdRef.current) {
-          return
-        }
-
+    void runRequest(() => getBookings({ limit: PAGE_SIZE, offset: 0 }), {
+      onData(data) {
         setTimeZone(data.timezone)
         setBookings({
           status: 'ready',
@@ -120,16 +105,13 @@ export function AdminPage() {
         setLiveMessage('Записи загружены')
         setRefreshing(false)
         requestFocus('refresh')
-      })
-      .catch(() => {
-        if (requestId !== requestIdRef.current) {
-          return
-        }
-
+      },
+      onError() {
         setRefreshing(false)
         setRefreshError(true)
         requestFocus('refresh')
-      })
+      },
+    })
   }
 
   function loadMore() {
@@ -137,16 +119,11 @@ export function AdminPage() {
       return
     }
 
-    const requestId = ++requestIdRef.current
     setLoadingMore(true)
     setLoadMoreError(false)
 
-    getBookings({ limit: PAGE_SIZE, offset: bookings.items.length })
-      .then((data) => {
-        if (requestId !== requestIdRef.current) {
-          return
-        }
-
+    void runRequest(() => getBookings({ limit: PAGE_SIZE, offset: bookings.items.length }), {
+      onData(data) {
         setTimeZone(data.timezone)
         setBookings((current) =>
           current.status === 'ready'
@@ -161,13 +138,12 @@ export function AdminPage() {
         setLiveMessage(`Загружено ещё ${data.items.length} записей`)
         setLoadingMore(false)
         requestFocus('loadMore')
-      })
-      .catch(() => {
-        if (requestId === requestIdRef.current) {
-          setLoadingMore(false)
-          setLoadMoreError(true)
-        }
-      })
+      },
+      onError() {
+        setLoadingMore(false)
+        setLoadMoreError(true)
+      },
+    })
   }
 
   const isLoading = bookings.status === 'loading'
