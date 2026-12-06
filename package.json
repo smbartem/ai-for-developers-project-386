@@ -1,0 +1,58 @@
+{
+  "name": "ai-for-developers-project-386",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=26.13.1 <27"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --stream run dev",
+    "dev:api": "pnpm --filter backend run dev",
+    "dev:web": "pnpm --filter frontend run dev",
+    "build": "pnpm --filter frontend run build && pnpm --filter backend run build",
+    "start": "pnpm --filter backend run start",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r run typecheck && tsc -p tsconfig.contract.json && tsc -p e2e/tsconfig.json",
+    "test": "pnpm -r run test",
+    "e2e": "node e2e/scripts/run-e2e.mjs",
+    "e2e:ui": "node e2e/scripts/run-e2e.mjs --ui",
+    "contract:openapi": "tsp compile typespec && node scripts/normalize-openapi.mjs",
+    "contract:types": "openapi-typescript openapi/booking.openapi.json -o types/api.d.ts",
+    "contract:build": "pnpm contract:openapi && pnpm contract:types",
+    "contract:check": "pnpm contract:build && node scripts/contract-check.mjs",
+    "check": "pnpm contract:check && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "26.6.11",
+    "@typespec/compiler": "1.18.0",
+    "@typespec/http": "1.18.0",
+    "@typespec/openapi": "1.18.0",
+    "@typespec/openapi3": "1.18.0",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "globals": "16.5.0",
+    "husky": "9.1.7",
+    "lint-staged": "16.4.0",
+    "openapi-typescript": "7.13.0",
+    "prettier": "3.6.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,css,html,yml,yaml}": "prettier --write"
+  }
+}

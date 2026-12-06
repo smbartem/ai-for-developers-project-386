@@ -1,0 +1,47 @@
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.line {
+  display: block;
+  height: 0.95rem;
+  border-radius: 0.4rem;
+  background: linear-gradient(
+    90deg,
+    var(--color-border) 0%,
+    var(--color-surface-muted) 50%,
+    var(--color-border) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.line:nth-child(3n + 1) {
+  width: 82%;
+}
+
+.line:nth-child(3n + 2) {
+  width: 100%;
+}
+
+.line:nth-child(3n) {
+  width: 64%;
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line {
+    animation: none;
+  }
+}
