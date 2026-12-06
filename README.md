@@ -150,6 +150,22 @@ API живёт под префиксом `/api`:
 request. Браузерные E2E в неё не входят: им нужен Chromium, поэтому они запускаются отдельно.
 Перед коммитом husky прогоняет ESLint и Prettier по изменённым файлам через lint-staged.
 
+## Релизы
+
+Релизы готовит [release-please](https://github.com/googleapis/release-please) по Conventional
+Commits. Workflow `.github/workflows/release-please.yml` запускается на push в `main` и создаёт или
+обновляет release PR: в нём поднята версия в корневом `package.json`, дописан `CHANGELOG.md` и
+собраны заметки о релизе. После мержа этого PR появляются тег `vX.Y.Z` и GitHub Release.
+
+- `feat` поднимает minor, `fix` и `perf` — patch, `!` или `BREAKING CHANGE` — major. Пока версия
+  `0.x`, breaking change поднимает minor (`bump-minor-pre-major`).
+- `docs`, `test`, `ci`, `build`, `chore`, `refactor` и `style` в CHANGELOG не попадают.
+- Конфигурация — `release-please-config.json` и `.release-please-manifest.json`. `bootstrap-sha`
+  ограничивает историю до внедрения release-please и после первого релиза перестаёт действовать.
+- Версию и `CHANGELOG.md` в release PR не правь руками: release-please перезапишет файлы при
+  следующем обновлении PR. Исправляй заголовки коммитов и сообщение PR до мержа.
+- Запустить вручную: Actions → Release Please → Run workflow (`workflow_dispatch`).
+
 ## Тесты
 
 | Уровень  | Что проверяет                                                       | Где                           |
@@ -237,9 +253,12 @@ pnpm contract:build     # оба шага
 │   └── agents/             # процесс: трекер, triage, домен
 ├── .github/workflows/
 │   ├── ci.yml              # pnpm check + build и отдельный job e2e
+│   ├── release-please.yml  # release PR, теги и GitHub Releases
 │   └── hexlet-check.yml    # проверки Хекслета (не редактировать)
-├── eslint.config.js        # общий flat-конфиг для обоих пакетов
-├── mise.toml               # версия Node и задачи
+├── release-please-config.json      # настройки release-please
+├── .release-please-manifest.json   # текущая версия для release-please
+├── eslint.config.js                # общий flat-конфиг для обоих пакетов
+├── mise.toml                       # версия Node и задачи
 └── pnpm-workspace.yaml
 ```
 

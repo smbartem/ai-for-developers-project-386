@@ -66,6 +66,12 @@
 - `pnpm build`: сначала фронтенд (`tsc --noEmit` + `vite build`), затем бэкенд
   (`tsc -p tsconfig.build.json` → `dist`, тесты исключены). Генераторы контракта при сборке не
   запускаются.
+- Релизы — release-please: `.github/workflows/release-please.yml` запускается на push в `main`,
+  настройки лежат в `release-please-config.json` и `.release-please-manifest.json`. Release PR
+  поднимает версию в корневом `package.json` и пишет `CHANGELOG.md`; после его мержа создаются тег
+  `vX.Y.Z` и GitHub Release. Версии `backend` и `frontend` не синхронизируются. Release PR,
+  `CHANGELOG.md` и версию руками не правь — release-please перезапишет их при следующем запуске;
+  исправляй заголовки коммитов до мержа.
 
 ## Правила
 
@@ -84,6 +90,8 @@
 
 Формат — [Conventional Commits](https://www.conventionalcommits.org/ru/): `type(scope): описание`.
 
+- Release-please строит по этим сообщениям версии и `CHANGELOG.md`: коммиты не по конвенции в релиз
+  не попадут.
 - Тип и scope — по-английски, описание — по-русски, в повелительном наклонении, со строчной
   буквы, без точки в конце. Заголовок целиком — до 72 символов.
 - Типы: `feat` (новая функциональность), `fix` (исправление), `docs` (документация), `style`
