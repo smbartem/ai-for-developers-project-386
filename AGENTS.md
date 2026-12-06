@@ -40,7 +40,9 @@
   Хранилище — `backend/src/db/`: SQLite через `node:sqlite`, WAL, одна миграция таблицы `bookings`,
   атомарная вставка с проверкой занятости. Артефакты контракта — `openapi/booking.openapi.json` и
   `types/api.d.ts`; генерируются из `typespec/`, коммитятся и вручную не правятся. Типы API
-  импортируй только как `import type { components } from '../../../types/api.js'`.
+  импортируй только из `types/api.d.ts`: `components` для схем, `operations` для операций
+  (бэкенд-хендлеры и тесты), `paths` для клиента. Например:
+  `import type { components, operations, paths } from '../../../types/api.js'`.
 - Бэкенд — ESM с `module: NodeNext`: **в относительных импортах нужен суффикс `.js`**
   (`./routes/health.js`), хотя исходник — `.ts`.
 - Vite в dev проксирует `/api` на `http://127.0.0.1:3000`, поэтому фронтенд ходит по относительным

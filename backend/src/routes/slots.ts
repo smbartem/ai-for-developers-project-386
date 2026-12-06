@@ -5,13 +5,9 @@ import { getBookingWindow } from '../domain/booking-window.js'
 import { getDaySlots } from '../domain/slot-grid.js'
 import { MOSCOW_TIME_ZONE } from '../domain/time.js'
 import type { RouteHandlers } from '../route-handlers.js'
+import type { RouteDependencies } from './dependencies.js'
 
 type SlotDay = components['schemas']['SlotDay']
-
-interface SlotRoutesDependencies {
-  readonly db: DatabaseSync
-  readonly now: () => number
-}
 
 function toIsoString(instantMs: number): string {
   return new Date(instantMs).toISOString()
@@ -33,10 +29,7 @@ function buildDay(day: string, takenStarts: ReadonlySet<number>): SlotDay {
   }
 }
 
-export function createListSlotsHandler({
-  db,
-  now,
-}: SlotRoutesDependencies): RouteHandlers['listSlots'] {
+export function createListSlotsHandler({ db, now }: RouteDependencies): RouteHandlers['listSlots'] {
   return async () => {
     const takenStarts = readTakenStarts(db)
 

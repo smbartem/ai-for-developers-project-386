@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
 
-import { AjvCompiler } from '@fastify/ajv-compiler'
 import Fastify, {
   type FastifyInstance,
   type FastifyServerOptions,
@@ -22,6 +21,11 @@ import {
   toErrorResponse,
   validationFailed,
 } from './errors.js'
+import {
+  createValidatorCompiler,
+  isRequestValidationError,
+  validationDetails,
+} from './http/validation.js'
 import type { RouteHandlers } from './route-handlers.js'
 import { createCreateBookingHandler, createListBookingsHandler } from './routes/bookings.js'
 import { readHealth } from './routes/health.js'
@@ -61,92 +65,6 @@ function loadOpenApiSpecification(): object {
 function isApiRequest(url: string): boolean {
   const path = url.split('?', 1)[0] ?? ''
   return path === '/api' || path.startsWith('/api/')
-}
-
-interface FastifyValidationError {
-  readonly code?: unknown
-  readonly statusCode?: unknown
-  readonly validationContext?: unknown
-  readonly validation?: readonly { readonly instancePath?: unknown }[]
-}
-
-function isFastifyValidationError(error: unknown): error is FastifyValidationError {
-  if (typeof error !== 'object' || error === null) {
-    return false
-  }
-
-  const { code, statusCode } = error as FastifyValidationError
-
-  return (
-    statusCode === 400 &&
-    typeof code === 'string' &&
-    (code.startsWith('FST_ERR_CTP_') || code === 'FST_ERR_VALIDATION')
-  )
-}
-
-function fieldValidationMessage(field: string, context: unknown): string {
-  if (context === 'querystring') {
-    if (field === 'limit') {
-      return 'Укажите целое число от 1 до 200.'
-    }
-
-    if (field === 'offset') {
-      return 'Укажите целое число не меньше 0.'
-    }
-  }
-
-  return 'Проверьте значение поля.'
-}
-
-/**
- * Переводит ошибку разбора тела или схемы Fastify в карту `details`.
- *
- * Битый JSON не содержит списка полей, поэтому получает ключ `body`.
- */
-function validationDetails(error: FastifyValidationError): Record<string, string> {
-  const details: Record<string, string> = {}
-
-  for (const issue of error.validation ?? []) {
-    const path = typeof issue.instancePath === 'string' ? issue.instancePath : ''
-    const field = path.replace(/^\//, '') || 'body'
-    details[field] = fieldValidationMessage(field, error.validationContext)
-  }
-
-  if (Object.keys(details).length === 0) {
-    details.body = 'Не удалось прочитать тело запроса.'
-  }
-
-  return details
-}
-
-function createValidatorCompiler(): Parameters<FastifyInstance['setValidatorCompiler']>[0] {
-  const strictValidator = AjvCompiler()(
-    {},
-    {
-      customOptions: {
-        coerceTypes: false,
-        removeAdditional: false,
-        useDefaults: false,
-        allErrors: true,
-      },
-    },
-  )
-  const queryValidator = AjvCompiler()(
-    {},
-    {
-      customOptions: {
-        coerceTypes: true,
-        removeAdditional: false,
-        useDefaults: true,
-        allErrors: true,
-      },
-    },
-  )
-
-  return ({ schema, httpPart }) =>
-    httpPart === 'querystring' || httpPart === 'params'
-      ? queryValidator({ schema: schema as Record<string, unknown>, httpPart })
-      : strictValidator({ schema: schema as Record<string, unknown>, httpPart })
 }
 
 type HandlerByOperationId = {
@@ -213,7 +131,7 @@ export async function buildApp({
         return reply.status(error.statusCode).send(toErrorResponse(error))
       }
 
-      if (isFastifyValidationError(error)) {
+      if (isRequestValidationError(error)) {
         request.log.info({ err: error }, 'request validation failed')
 
         const fallback = validationFailed(validationDetails(error))

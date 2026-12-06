@@ -9,7 +9,7 @@ type CreateBookingRequest = components['schemas']['CreateBookingRequest']
 type SlotsResponse = components['schemas']['SlotsResponse']
 
 afterEach(() => {
-  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const slotsResponse: SlotsResponse = {
@@ -62,11 +62,11 @@ describe('getSlots', () => {
 
   it('по умолчанию использует globalThis.fetch и базу /api', async () => {
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify(slotsResponse)))
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(fetchImpl)
+    vi.stubGlobal('fetch', fetchImpl)
 
     await expect(getSlots()).resolves.toEqual(slotsResponse)
 
-    expect(fetchSpy).toHaveBeenCalledWith('/api/slots', expect.objectContaining({ method: 'GET' }))
+    expect(fetchImpl).toHaveBeenCalledWith('/api/slots', expect.objectContaining({ method: 'GET' }))
   })
 
   it('позволяет заменить базу API для тестов', async () => {

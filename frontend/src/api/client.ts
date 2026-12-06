@@ -77,26 +77,27 @@ function apiErrorFrom(status: number, payload: unknown): ApiError {
   })
 }
 
-/** Приводит имя заголовка из `Request` к привычному виду (`content-type` → `Content-Type`). */
-function canonicalHeaderName(name: string): string {
-  return name
-    .split('-')
-    .map((part) => (part === '' ? part : `${part[0]!.toUpperCase()}${part.slice(1)}`))
-    .join('-')
-}
-
+/**
+ * Переводит заголовки `Request` в plain-объект с привычными именами
+ * (`content-type` → `Content-Type`).
+ */
 function toPlainHeaders(headers: Headers): Record<string, string> {
   const result: Record<string, string> = {}
 
   headers.forEach((value, name) => {
-    result[canonicalHeaderName(name)] = value
+    result[
+      name.replace(
+        /(^|-)([a-z])/g,
+        (_match, dash: string, letter: string) => `${dash}${letter.toUpperCase()}`,
+      )
+    ] = value
   })
 
   return result
 }
 
 /** Заменяет контрактный префикс `/api` на настроенный `basePath`. */
-function toRelativeUrl(absoluteUrl: string, basePath: string): string {
+function toApiPath(absoluteUrl: string, basePath: string): string {
   const url = new URL(absoluteUrl)
   const path = `${url.pathname}${url.search}`
 
@@ -104,7 +105,7 @@ function toRelativeUrl(absoluteUrl: string, basePath: string): string {
 }
 
 /** Вызывает `fetchImpl` в старом формате `(url, init)` и оборачивает отказ в `NetworkError`. */
-async function send(fetchImpl: FetchLike, url: string, init: RequestInit): Promise<Response> {
+async function callFetch(fetchImpl: FetchLike, url: string, init: RequestInit): Promise<Response> {
   try {
     return await fetchImpl(url, init)
   } catch (cause) {
@@ -122,16 +123,18 @@ function createFetchAdapter(
   basePath: string,
 ): (request: Request) => Promise<Response> {
   return (request) => {
-    const url = toRelativeUrl(request.url, basePath)
+    const url = toApiPath(request.url, basePath)
     const headers = toPlainHeaders(request.headers)
 
     if (request.method === 'GET' || request.method === 'HEAD') {
-      return send(fetchImpl, url, { method: request.method, headers })
+      // Синхронный вызов для GET/HEAD: page-level тесты перехватывают запрос
+      // сразу после `render`, до первой микрозадачи.
+      return callFetch(fetchImpl, url, { method: request.method, headers })
     }
 
     return request
       .text()
-      .then((body) => send(fetchImpl, url, { method: request.method, headers, body }))
+      .then((body) => callFetch(fetchImpl, url, { method: request.method, headers, body }))
   }
 }
 
@@ -151,7 +154,7 @@ interface FetchResult<T> {
   response: Response
 }
 
-async function unwrap<T>(result: FetchResult<T>): Promise<T> {
+async function readResponse<T>(result: FetchResult<T>): Promise<T> {
   if (!result.response.ok) {
     throw apiErrorFrom(result.response.status, result.error)
   }
@@ -161,7 +164,7 @@ async function unwrap<T>(result: FetchResult<T>): Promise<T> {
 
 export async function getSlots(options: ApiClientOptions = {}): Promise<SlotsResponse> {
   const client = createApiClient(options)
-  return unwrap(await client.GET('/api/slots'))
+  return readResponse(await client.GET('/api/slots'))
 }
 
 export async function createBooking(
@@ -169,7 +172,7 @@ export async function createBooking(
   options: ApiClientOptions = {},
 ): Promise<Booking> {
   const client = createApiClient(options)
-  return unwrap(await client.POST('/api/bookings', { body: input }))
+  return readResponse(await client.POST('/api/bookings', { body: input }))
 }
 
 export async function getBookings(
@@ -177,5 +180,5 @@ export async function getBookings(
   options: ApiClientOptions = {},
 ): Promise<BookingsResponse> {
   const client = createApiClient(options)
-  return unwrap(await client.GET('/api/bookings', { params: { query: params } }))
+  return readResponse(await client.GET('/api/bookings', { params: { query: params } }))
 }

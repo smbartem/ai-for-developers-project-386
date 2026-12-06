@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
 
 import {
   countUpcomingBookings,
@@ -16,15 +15,11 @@ import {
 import { MOSCOW_TIME_ZONE } from '../domain/time.js'
 import { slotTaken, slotUnavailable, validationFailed } from '../errors.js'
 import type { RouteHandlers } from '../route-handlers.js'
+import type { RouteDependencies } from './dependencies.js'
 
 const BOOKING_FIELDS = new Set(['startsAt', 'guestName', 'guestEmail'])
 const ISO_UTC_DATETIME_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
-
-interface BookingRoutesDependencies {
-  readonly db: DatabaseSync
-  readonly now: () => number
-}
 
 interface CreateBookingInput {
   readonly startsAt: number
@@ -87,7 +82,7 @@ function parseCreateBooking(body: unknown): CreateBookingInput {
 export function createListBookingsHandler({
   db,
   now,
-}: BookingRoutesDependencies): RouteHandlers['listBookings'] {
+}: RouteDependencies): RouteHandlers['listBookings'] {
   return async (request) => {
     const { limit, offset } = request.query
     const nowMs = now()
@@ -105,7 +100,7 @@ export function createListBookingsHandler({
 export function createCreateBookingHandler({
   db,
   now,
-}: BookingRoutesDependencies): RouteHandlers['createBooking'] {
+}: RouteDependencies): RouteHandlers['createBooking'] {
   return async (request, reply) => {
     if (request.validationError !== undefined) {
       // Схема Fastify не собирает русские details по всем полям сразу, поэтому
