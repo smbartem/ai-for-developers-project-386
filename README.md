@@ -217,8 +217,11 @@ docker run --rm -e PORT=8080 -p 8080:8080 calendar-booking
    ошибке и проверяет `/api/health` по публичному адресу.
 
 Параметры сервиса: Dockerfile `./Dockerfile`, контекст `.`, ветка `feat/booking` (текущая ветка
-проекта), auto-deploy включён. Render сам передаёт `PORT`; приложение слушает `HOST=0.0.0.0` из
-Dockerfile.
+проекта). Render сам передаёт `PORT`; приложение слушает `HOST=0.0.0.0` из Dockerfile.
+
+Репозиторий подключён к Render как публичный Git URL, поэтому push не доставляет webhook и
+авто-деплой сам не запускается. Новый деплой агент запускает через Render MCP (`trigger_deploy`)
+или Render API, после чего проверяет `/api/health` и сценарий записи по публичной ссылке.
 
 ### Данные и ограничения free-тарифа
 
