@@ -8,7 +8,7 @@ import type { RouteHandlers } from '../route-handlers.js'
 
 type SlotDay = components['schemas']['SlotDay']
 
-export interface SlotRoutesDependencies {
+interface SlotRoutesDependencies {
   readonly db: DatabaseSync
   readonly now: () => number
 }

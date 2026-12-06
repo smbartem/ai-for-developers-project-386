@@ -8,8 +8,8 @@ const artifactPath = path.join(projectRoot, 'openapi', 'booking.openapi.json')
 /**
  * TypeSpec seals models with `additionalProperties: { not: {} }`, which is
  * equivalent to `false` but makes `openapi-typescript` add an unknown index
- * signature. Normalize the generated document to the OpenAPI 3.0 spelling
- * used by hand-written Fastify schemas.
+ * signature. Normalize the generated document to the OpenAPI 3.0 boolean
+ * spelling so `openapi-typescript` emits sealed types without index signatures.
  */
 function isNeverSchema(value) {
   return (
