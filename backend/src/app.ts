@@ -1,5 +1,14 @@
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify'
+import { readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
+
+import { AjvCompiler } from '@fastify/ajv-compiler'
+import Fastify, {
+  type FastifyInstance,
+  type FastifyServerOptions,
+  type RouteHandlerMethod,
+  type RouteOptions,
+} from 'fastify'
+import openapiGlue, { type FastifyOpenapiGlueOptions } from 'fastify-openapi-glue'
 
 import { resolveDatabasePath } from './config.js'
 import { openDatabase } from './db/database.js'
@@ -13,9 +22,10 @@ import {
   toErrorResponse,
   validationFailed,
 } from './errors.js'
-import { bookingRoutes } from './routes/bookings.js'
-import { healthRoutes } from './routes/health.js'
-import { slotsRoutes } from './routes/slots.js'
+import type { RouteHandlers } from './route-handlers.js'
+import { createCreateBookingHandler, createListBookingsHandler } from './routes/bookings.js'
+import { readHealth } from './routes/health.js'
+import { createListSlotsHandler } from './routes/slots.js'
 
 export type BuildAppOptions = Pick<FastifyServerOptions, 'logger'> & {
   now?: () => number
@@ -29,6 +39,25 @@ declare module 'fastify' {
   }
 }
 
+const OPENAPI_SPECIFICATION_URL = new URL('../../openapi/booking.openapi.json', import.meta.url)
+
+let specification: object | undefined
+
+/**
+ * Читает и кеширует OpenAPI-контракт.
+ *
+ * Путь `../../openapi/...` одинаково верен и для `src` (tsx/vitest), и для
+ * `dist` (`backend/dist` → корень репозитория). При деплое одного `dist` без
+ * каталога `openapi/` файл должен быть скопирован рядом.
+ */
+function loadOpenApiSpecification(): object {
+  if (specification === undefined) {
+    specification = JSON.parse(readFileSync(OPENAPI_SPECIFICATION_URL, 'utf8')) as object
+  }
+
+  return specification
+}
+
 function isApiRequest(url: string): boolean {
   const path = url.split('?', 1)[0] ?? ''
   return path === '/api' || path.startsWith('/api/')
@@ -37,6 +66,7 @@ function isApiRequest(url: string): boolean {
 interface FastifyValidationError {
   readonly code?: unknown
   readonly statusCode?: unknown
+  readonly validationContext?: unknown
   readonly validation?: readonly { readonly instancePath?: unknown }[]
 }
 
@@ -54,6 +84,20 @@ function isFastifyValidationError(error: unknown): error is FastifyValidationErr
   )
 }
 
+function fieldValidationMessage(field: string, context: unknown): string {
+  if (context === 'querystring') {
+    if (field === 'limit') {
+      return 'Укажите целое число от 1 до 200.'
+    }
+
+    if (field === 'offset') {
+      return 'Укажите целое число не меньше 0.'
+    }
+  }
+
+  return 'Проверьте значение поля.'
+}
+
 /**
  * Переводит ошибку разбора тела или схемы Fastify в карту `details`.
  *
@@ -65,7 +109,7 @@ function validationDetails(error: FastifyValidationError): Record<string, string
   for (const issue of error.validation ?? []) {
     const path = typeof issue.instancePath === 'string' ? issue.instancePath : ''
     const field = path.replace(/^\//, '') || 'body'
-    details[field] = 'Проверьте значение поля.'
+    details[field] = fieldValidationMessage(field, error.validationContext)
   }
 
   if (Object.keys(details).length === 0) {
@@ -73,6 +117,60 @@ function validationDetails(error: FastifyValidationError): Record<string, string
   }
 
   return details
+}
+
+function createValidatorCompiler(): Parameters<FastifyInstance['setValidatorCompiler']>[0] {
+  const strictValidator = AjvCompiler()(
+    {},
+    {
+      customOptions: {
+        coerceTypes: false,
+        removeAdditional: false,
+        useDefaults: false,
+        allErrors: true,
+      },
+    },
+  )
+  const queryValidator = AjvCompiler()(
+    {},
+    {
+      customOptions: {
+        coerceTypes: true,
+        removeAdditional: false,
+        useDefaults: true,
+        allErrors: true,
+      },
+    },
+  )
+
+  return ({ schema, httpPart }) =>
+    httpPart === 'querystring' || httpPart === 'params'
+      ? queryValidator({ schema: schema as Record<string, unknown>, httpPart })
+      : strictValidator({ schema: schema as Record<string, unknown>, httpPart })
+}
+
+type HandlerByOperationId = {
+  readonly [K in keyof RouteHandlers]: RouteHandlers[K]
+}
+
+function createOperationResolver(
+  handlers: HandlerByOperationId,
+): NonNullable<FastifyOpenapiGlueOptions['operationResolver']> {
+  return (operationId) => {
+    if (!(operationId in handlers)) {
+      throw new Error(`Unknown operationId: ${operationId}`)
+    }
+
+    const handler = handlers[operationId as keyof RouteHandlers] as RouteHandlerMethod
+
+    if (operationId === 'createBooking') {
+      // Glue читает из резолвера частичный RouteOptions, но его тип требует
+      // обязательные method и url. Рантайм использует только handler и флаги.
+      return { handler, attachValidation: true } as RouteOptions
+    }
+
+    return handler
+  }
 }
 
 export async function buildApp({
@@ -92,17 +190,7 @@ export async function buildApp({
   }
 
   try {
-    const app = Fastify({
-      logger,
-      ajv: {
-        customOptions: {
-          // Тело разбирает parseCreateBooking: AJV не должен выкидывать лишние
-          // поля или приводить типы раньше русской карты details.
-          removeAdditional: false,
-          coerceTypes: false,
-        },
-      },
-    })
+    const app = Fastify({ logger })
 
     app.decorate('db', db)
     app.decorate('now', now)
@@ -150,9 +238,21 @@ export async function buildApp({
       return reply.status(error.statusCode).send(toErrorResponse(error))
     })
 
-    await app.register(bookingRoutes, { prefix: '/api' })
-    await app.register(healthRoutes, { prefix: '/api' })
-    await app.register(slotsRoutes, { prefix: '/api' })
+    // Свой компилятор ставится до регистрации маршрутов: glue переносит схемы
+    // запроса из OpenAPI, а правила зависят от части запроса.
+    app.setValidatorCompiler(createValidatorCompiler())
+
+    const handlers: HandlerByOperationId = {
+      readHealth,
+      listSlots: createListSlotsHandler({ db, now }),
+      listBookings: createListBookingsHandler({ db, now }),
+      createBooking: createCreateBookingHandler({ db, now }),
+    }
+
+    await app.register(openapiGlue, {
+      specification: loadOpenApiSpecification(),
+      operationResolver: createOperationResolver(handlers),
+    })
 
     return app
   } catch (error) {

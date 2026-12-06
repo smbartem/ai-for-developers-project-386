@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import type { FastifyPluginAsync } from 'fastify'
+import type { DatabaseSync } from 'node:sqlite'
 
-import type { components } from '../../../types/api.js'
 import {
   countUpcomingBookings,
   createBooking,
@@ -16,23 +15,16 @@ import {
 } from '../domain/booking.js'
 import { MOSCOW_TIME_ZONE } from '../domain/time.js'
 import { slotTaken, slotUnavailable, validationFailed } from '../errors.js'
-import {
-  bookingSchema,
-  bookingsResponseSchema,
-  createBookingRequestSchema,
-  errorResponseSchema,
-} from '../schemas.js'
-
-type Booking = components['schemas']['Booking']
-type BookingsResponse = components['schemas']['BookingsResponse']
-
-const DEFAULT_PAGE_LIMIT = 50
-const MAX_PAGE_LIMIT = 200
-const INTEGER_PATTERN = /^-?\d+$/
+import type { RouteHandlers } from '../route-handlers.js'
 
 const BOOKING_FIELDS = new Set(['startsAt', 'guestName', 'guestEmail'])
 const ISO_UTC_DATETIME_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+
+export interface BookingRoutesDependencies {
+  readonly db: DatabaseSync
+  readonly now: () => number
+}
 
 interface CreateBookingInput {
   readonly startsAt: number
@@ -92,110 +84,58 @@ function parseCreateBooking(body: unknown): CreateBookingInput {
   }
 }
 
-function readIntegerQuery(value: unknown): number | null {
-  if (typeof value !== 'string' || !INTEGER_PATTERN.test(value)) {
-    return null
-  }
+export function createListBookingsHandler({
+  db,
+  now,
+}: BookingRoutesDependencies): RouteHandlers['listBookings'] {
+  return async (request) => {
+    const { limit, offset } = request.query
+    const nowMs = now()
 
-  const parsed = Number(value)
-  return Number.isSafeInteger(parsed) ? parsed : null
+    return {
+      items: selectUpcomingBookings(db, { nowMs, limit, offset }).map(toApiBooking),
+      total: countUpcomingBookings(db, nowMs),
+      limit,
+      offset,
+      timezone: MOSCOW_TIME_ZONE,
+    }
+  }
 }
 
-function parseListQuery(query: unknown): { limit: number; offset: number } {
-  const source = isRecord(query) ? query : {}
-  const details: Record<string, string> = {}
+export function createCreateBookingHandler({
+  db,
+  now,
+}: BookingRoutesDependencies): RouteHandlers['createBooking'] {
+  return async (request, reply) => {
+    if (request.validationError !== undefined) {
+      // Схема Fastify не собирает русские details по всем полям сразу, поэтому
+      // канонический разбор тела остаётся в parseCreateBooking.
+      request.log.info({ err: request.validationError }, 'booking body rejected by schema')
+    }
 
-  const limit = source.limit === undefined ? DEFAULT_PAGE_LIMIT : readIntegerQuery(source.limit)
-  if (limit === null || limit < 1 || limit > MAX_PAGE_LIMIT) {
-    details.limit = 'Укажите целое число от 1 до 200.'
+    const input = parseCreateBooking(request.body)
+    const reason = getSlotUnavailabilityReason(now(), input.startsAt)
+
+    if (reason !== null) {
+      request.log.info({ startsAt: input.startsAt, reason }, 'slot unavailable')
+      throw slotUnavailable()
+    }
+
+    const createdAt = now()
+    const result = createBooking(db, {
+      id: randomUUID(),
+      startsAt: input.startsAt,
+      guestName: input.guestName,
+      guestEmail: input.guestEmail,
+      createdAt,
+    })
+
+    if (result.outcome === 'conflict') {
+      throw slotTaken()
+    }
+
+    reply.status(result.outcome === 'created' ? 201 : 200)
+
+    return toApiBooking(result.booking)
   }
-
-  const offset = source.offset === undefined ? 0 : readIntegerQuery(source.offset)
-  if (offset === null || offset < 0) {
-    details.offset = 'Укажите целое число не меньше 0.'
-  }
-
-  if (limit === null || offset === null || Object.keys(details).length > 0) {
-    throw validationFailed(details)
-  }
-
-  return { limit, offset }
-}
-
-const listResponseSchema = {
-  response: {
-    200: bookingsResponseSchema,
-    400: errorResponseSchema,
-    500: errorResponseSchema,
-    503: errorResponseSchema,
-  },
-}
-
-const createResponseSchema = {
-  body: createBookingRequestSchema,
-  response: {
-    200: bookingSchema,
-    201: bookingSchema,
-    400: errorResponseSchema,
-    409: errorResponseSchema,
-    422: errorResponseSchema,
-    503: errorResponseSchema,
-  },
-}
-
-export const bookingRoutes: FastifyPluginAsync = async (app) => {
-  app.get(
-    '/bookings',
-    { schema: listResponseSchema },
-    async (request): Promise<BookingsResponse> => {
-      const { limit, offset } = parseListQuery(request.query)
-      const nowMs = app.now()
-
-      return {
-        items: selectUpcomingBookings(app.db, { nowMs, limit, offset }).map(toApiBooking),
-        total: countUpcomingBookings(app.db, nowMs),
-        limit,
-        offset,
-        timezone: MOSCOW_TIME_ZONE,
-      }
-    },
-  )
-
-  app.post(
-    '/bookings',
-    { schema: createResponseSchema, attachValidation: true },
-    async (request, reply): Promise<Booking> => {
-      if (request.validationError !== undefined) {
-        // Схема Fastify не собирает русские details по всем полям сразу, поэтому
-        // канонический разбор тела остаётся в parseCreateBooking.
-        request.log.info({ err: request.validationError }, 'booking body rejected by schema')
-      }
-
-      const input = parseCreateBooking(request.body)
-      const reason = getSlotUnavailabilityReason(app.now(), input.startsAt)
-
-      if (reason !== null) {
-        request.log.info({ startsAt: input.startsAt, reason }, 'slot unavailable')
-        throw slotUnavailable()
-      }
-
-      const booking = {
-        id: randomUUID(),
-        startsAt: input.startsAt,
-        guestName: input.guestName,
-        guestEmail: input.guestEmail,
-        createdAt: app.now(),
-      }
-
-      const result = createBooking(app.db, booking)
-
-      if (result.outcome === 'conflict') {
-        throw slotTaken()
-      }
-
-      reply.status(result.outcome === 'created' ? 201 : 200)
-
-      return toApiBooking(result.booking)
-    },
-  )
 }

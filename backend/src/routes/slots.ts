@@ -1,14 +1,17 @@
-import type { FastifyPluginAsync } from 'fastify'
 import type { DatabaseSync } from 'node:sqlite'
 
 import type { components } from '../../../types/api.js'
 import { getBookingWindow } from '../domain/booking-window.js'
 import { getDaySlots } from '../domain/slot-grid.js'
 import { MOSCOW_TIME_ZONE } from '../domain/time.js'
-import { errorResponseSchema, slotsResponseSchema } from '../schemas.js'
+import type { RouteHandlers } from '../route-handlers.js'
 
-type SlotsResponse = components['schemas']['SlotsResponse']
 type SlotDay = components['schemas']['SlotDay']
+
+export interface SlotRoutesDependencies {
+  readonly db: DatabaseSync
+  readonly now: () => number
+}
 
 function toIsoString(instantMs: number): string {
   return new Date(instantMs).toISOString()
@@ -30,25 +33,16 @@ function buildDay(day: string, takenStarts: ReadonlySet<number>): SlotDay {
   }
 }
 
-export const slotsRoutes: FastifyPluginAsync = async (app) => {
-  app.get(
-    '/slots',
-    {
-      schema: {
-        response: {
-          200: slotsResponseSchema,
-          500: errorResponseSchema,
-          503: errorResponseSchema,
-        },
-      },
-    },
-    async (): Promise<SlotsResponse> => {
-      const takenStarts = readTakenStarts(app.db)
+export function createListSlotsHandler({
+  db,
+  now,
+}: SlotRoutesDependencies): RouteHandlers['listSlots'] {
+  return async () => {
+    const takenStarts = readTakenStarts(db)
 
-      return {
-        timezone: MOSCOW_TIME_ZONE,
-        days: getBookingWindow(app.now()).map((day) => buildDay(day, takenStarts)),
-      }
-    },
-  )
+    return {
+      timezone: MOSCOW_TIME_ZONE,
+      days: getBookingWindow(now()).map((day) => buildDay(day, takenStarts)),
+    }
+  }
 }

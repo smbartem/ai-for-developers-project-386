@@ -1,13 +1,3 @@
-import type { FastifyPluginAsync } from 'fastify'
-import type { components } from '../../../types/api.js'
-import { healthResponseSchema } from '../schemas.js'
+import type { RouteHandlers } from '../route-handlers.js'
 
-type HealthResponse = components['schemas']['HealthResponse']
-
-export const healthRoutes: FastifyPluginAsync = async (app) => {
-  app.get(
-    '/health',
-    { schema: { response: { 200: healthResponseSchema } } },
-    async (): Promise<HealthResponse> => ({ status: 'ok' }),
-  )
-}
+export const readHealth: RouteHandlers['readHealth'] = async () => ({ status: 'ok' })
