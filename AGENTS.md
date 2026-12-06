@@ -9,9 +9,13 @@
 ## Команды
 
 - `pnpm check` — гейт CI (contract:check → lint → format:check → typecheck → test). Запускай перед
-  завершением работы; `pnpm lint:fix` и `pnpm format` чинят большинство ошибок.
+  завершением работы; `pnpm lint:fix` и `pnpm format` чинят большинство ошибок. Браузерные E2E в
+  него не входят.
 - `pnpm test` — Vitest в обоих пакетах (тесты API и страниц фронтенда). Один файл:
   `pnpm --filter frontend exec vitest run src/pages/HomePage.test.tsx`.
+- `pnpm e2e` — сквозные тесты Playwright: сами поднимают API (`:3101`) и Vite (`:5174`) на временной
+  БД; `pnpm e2e:ui` — UI-режим. Нужен Chromium: `pnpm exec playwright install chromium`. Набор лежит
+  в `e2e/`, не входит в `pnpm check` и выполняется отдельным job `e2e` в CI.
 - `pnpm contract:openapi` генерирует `openapi/booking.openapi.json` из `typespec/`,
   `pnpm contract:types` — `types/api.d.ts` из OpenAPI, `pnpm contract:build` — оба шага;
   `pnpm contract:check` пересобирает их и падает при расхождении с закоммиченными.
@@ -54,6 +58,10 @@
   `openapi-fetch` поверх `types/api.d.ts`), календарь/даты/черновик — в `lib/`, стили — CSS Modules
   рядом с компонентом. Тесты страниц используют MSW (`frontend/src/test/msw.ts`,
   `openapi-msw`). `vite.config.ts` проверяется отдельным `tsconfig.node.json`.
+- E2E — корневой `e2e/` вне workspace: `playwright.config.ts` поднимает dev-серверы на `:3101` и
+  `:5174` с временной БД `e2e/.tmp/`; `support/` чистит `bookings` и читает **Слоты** из API, тесты
+  названы по ID критериев. `pnpm typecheck` проверяет `e2e/tsconfig.json`, но браузерные тесты в
+  `pnpm check` не запускаются.
 - `pnpm build`: сначала фронтенд (`tsc --noEmit` + `vite build`), затем бэкенд
   (`tsc -p tsconfig.build.json` → `dist`, тесты исключены). Генераторы контракта при сборке не
   запускаются.

@@ -21,6 +21,7 @@
 | Бэкенд            | Node.js 26, Fastify 5, `fastify-openapi-glue`, TypeScript, `node:sqlite` |
 | Контракт          | TypeSpec → OpenAPI и `types/api.d.ts`                                    |
 | Тесты             | Vitest, Testing Library, jsdom, MSW (`openapi-msw`)                      |
+| E2E               | Playwright (`@playwright/test`) + Chromium                               |
 | Качество кода     | ESLint 10, Prettier, husky + lint-staged                                 |
 | Пакетный менеджер | pnpm 10 (workspaces)                                                     |
 
@@ -31,6 +32,7 @@
 
 - Node.js `26.13.1` (версия зафиксирована в `.nvmrc` и `mise.toml`)
 - pnpm `10.34.9` (версия зафиксирована в `packageManager`)
+- Chromium для E2E (ставится командой Playwright и в репозиторий не попадает)
 
 ## Установка
 
@@ -46,6 +48,9 @@ nvm install && nvm use
 npx --yes corepack@0.36.0 enable --install-directory "$(dirname "$(which node)")" pnpm
 
 pnpm install
+
+# Chromium для E2E; на Linux добавь --with-deps для системных библиотек
+pnpm exec playwright install chromium
 ```
 
 Проверка версий:
@@ -131,8 +136,10 @@ API живёт под префиксом `/api`:
 | `pnpm start`                        | запускает собранный бэкенд                                                 |
 | `pnpm lint` / `pnpm lint:fix`       | ESLint по всему репозиторию                                                |
 | `pnpm format` / `pnpm format:check` | Prettier                                                                   |
-| `pnpm typecheck`                    | `tsc --noEmit` в обоих пакетах и контракте                                 |
+| `pnpm typecheck`                    | `tsc --noEmit` в пакетах, контракте и `e2e/`                               |
 | `pnpm test`                         | Vitest: тесты API и фронтенда                                              |
+| `pnpm e2e`                          | E2E на Playwright: сам поднимает API и фронтенд на временной БД            |
+| `pnpm e2e:ui`                       | E2E в UI-режиме Playwright                                                 |
 | `pnpm contract:openapi`             | генерирует `openapi/booking.openapi.json` из TypeSpec                      |
 | `pnpm contract:types`               | генерирует `types/api.d.ts` из OpenAPI                                     |
 | `pnpm contract:build`               | перегенерирует все артефакты контракта                                     |
@@ -140,7 +147,28 @@ API живёт под префиксом `/api`:
 | `pnpm check`                        | contract:check → lint → format:check → typecheck → test                    |
 
 `pnpm check` — единая точка входа для проверок. Она же запускается в CI на каждый push и pull
-request. Перед коммитом husky прогоняет ESLint и Prettier по изменённым файлам через lint-staged.
+request. Браузерные E2E в неё не входят: им нужен Chromium, поэтому они запускаются отдельно.
+Перед коммитом husky прогоняет ESLint и Prettier по изменённым файлам через lint-staged.
+
+## Тесты
+
+| Уровень  | Что проверяет                                                       | Где                           |
+| -------- | ------------------------------------------------------------------- | ----------------------------- |
+| `unit`   | окно, сетка Слотов, время, нормализация email                       | доменные модули бэкенда       |
+| `db`     | инварианты SQLite, транзакции и гонка                               | модуль БД                     |
+| `api`    | маршруты, схемы, коды и ответы на реальной SQLite                   | `buildApp()` + `app.inject()` |
+| `rtl`    | страницы и переходы                                                 | Testing Library + jsdom + MSW |
+| `e2e`    | браузер → прокси Vite → Fastify → SQLite                            | `e2e/` на Playwright          |
+| `manual` | вёрстка, контраст, focus-ring, скринридер, `prefers-reduced-motion` | ручной чек-лист               |
+
+`pnpm test` запускает Vitest в обоих пакетах. E2E лежат в `e2e/`, вне workspace-пакетов, и в
+`pnpm check` не входят. `pnpm e2e` сам поднимает API на `:3101` и фронтенд на `:5174`, использует
+временную базу `e2e/.tmp/` и очищает таблицу Записей перед каждым тестом, поэтому не мешает
+`pnpm dev` и не трогает рабочую SQLite. `pnpm e2e:ui` открывает UI-режим Playwright.
+
+В CI E2E идут отдельным job `e2e` параллельно `check`: устанавливают Chromium, кешируют браузеры и
+выгружают HTML-отчёт и результаты только при падении. Решение, альтернативы и последствия описаны в
+`docs/adr/0012-e2e-playwright.md`.
 
 ## Контракт API
 
@@ -192,13 +220,14 @@ pnpm contract:build     # оба шага
 ├── openapi/                # сгенерированный OpenAPI (коммитится, вручную не править)
 ├── types/api.d.ts          # сгенерированные типы API (коммитится, вручную не править)
 ├── scripts/                # нормализация OpenAPI и contract:check
+├── e2e/                    # Playwright: сквозные сценарии, хелперы и временная БД
 ├── AGENTS.md               # правила для агентов
 ├── GLOSSARY.md             # словарь домена
 ├── docs/
 │   ├── adr/                # принятые решения
 │   └── agents/             # процесс: трекер, triage, домен
 ├── .github/workflows/
-│   ├── ci.yml              # pnpm check + build
+│   ├── ci.yml              # pnpm check + build и отдельный job e2e
 │   └── hexlet-check.yml    # проверки Хекслета (не редактировать)
 ├── eslint.config.js        # общий flat-конфиг для обоих пакетов
 ├── mise.toml               # версия Node и задачи
