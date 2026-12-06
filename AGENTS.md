@@ -50,8 +50,9 @@
 - Бэкенд — ESM с `module: NodeNext`: **в относительных импортах нужен суффикс `.js`**
   (`./routes/health.js`), хотя исходник — `.ts`.
 - Vite в dev проксирует `/api` на `http://127.0.0.1:3000`, поэтому фронтенд ходит по относительным
-  `/api/...` и CORS не нужен. Конфиг API — `backend/src/config.ts` (`PORT` / `HOST` /
-  `DATABASE_PATH`; `.env` пока не загружается).
+  `/api/...` и CORS не нужен. Порт dev-сервера и цель прокси читаются из `VITE_DEV_PORT` (по
+  умолчанию `5173`) и `VITE_API_PROXY_TARGET` (по умолчанию `http://127.0.0.1:3000`). Конфиг API —
+  `backend/src/config.ts` (`PORT` / `HOST` / `DATABASE_PATH`; `.env` пока не загружается).
 - Фронтенд: новые файлы клади только в `frontend/src` — иначе они не попадут в typecheck.
   Маршруты собираются в `AppRoutes.tsx`, `App.tsx` подключает `BrowserRouter`, страницы лежат в
   `pages/`, общие блоки — в `components/`, работа с API — в `api/` (тонкая обёртка над
@@ -59,9 +60,9 @@
   рядом с компонентом. Тесты страниц используют MSW (`frontend/src/test/msw.ts`,
   `openapi-msw`). `vite.config.ts` проверяется отдельным `tsconfig.node.json`.
 - E2E — корневой `e2e/` вне workspace: `playwright.config.ts` поднимает dev-серверы на `:3101` и
-  `:5174` с временной БД `e2e/.tmp/`; `support/` чистит `bookings` и читает **Слоты** из API, тесты
-  названы по ID критериев. `pnpm typecheck` проверяет `e2e/tsconfig.json`, но браузерные тесты в
-  `pnpm check` не запускаются.
+  `:5174` с временной БД `e2e/.tmp/`; порты и путь к БД живут в `support/env.ts`; `support/` чистит
+  `bookings` и читает **Слоты** из API, тесты названы по ID критериев. `pnpm typecheck` проверяет
+  `e2e/tsconfig.json`, но браузерные тесты в `pnpm check` не запускаются.
 - `pnpm build`: сначала фронтенд (`tsc --noEmit` + `vite build`), затем бэкенд
   (`tsc -p tsconfig.build.json` → `dist`, тесты исключены). Генераторы контракта при сборке не
   запускаются.
@@ -89,7 +90,7 @@
   (форматирование без изменения логики), `refactor` (перестройка без изменения поведения), `perf`
   (производительность), `test` (тесты), `build` (сборка и зависимости), `ci` (CI-конфиги), `chore`
   (рутина), `revert` (откат).
-- Scope необязателен: `backend`, `frontend`, `docs`, `ci`, `deps`.
+- Scope необязателен: `backend`, `frontend`, `e2e`, `docs`, `ci`, `deps`.
 - Тело коммита — по желанию: что и зачем, по-русски, строки до 72 символов.
 - Breaking change: `!` после типа/scope и футер `BREAKING CHANGE: <что сломалось>`.
 - Ссылка на issue — футером: `Closes #12` или `Refs #12`.

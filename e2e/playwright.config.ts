@@ -1,15 +1,25 @@
 import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
-import { DATABASE_PATH } from './support/database'
+import { API_PORT, API_URL, DATABASE_PATH, WEB_PORT, WEB_URL } from './support/env'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const reportDir = fileURLToPath(new URL('./playwright-report', import.meta.url))
 const outputDir = fileURLToPath(new URL('./test-results', import.meta.url))
 
-const API_PORT = 3101
-const WEB_PORT = 5174
-const API_URL = `http://127.0.0.1:${API_PORT}`
-const WEB_URL = `http://127.0.0.1:${WEB_PORT}`
+// Фикстура очистки БД работает в тестовом процессе и читает путь оттуда же.
+process.env.E2E_DATABASE_PATH = DATABASE_PATH
+
+/** Общие поля обоих dev-серверов: репозиторий, таймауты, логи и остановка. */
+function webServerBase() {
+  return {
+    cwd: repoRoot,
+    reuseExistingServer: false,
+    timeout: 120_000,
+    gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 10_000 },
+    stdout: 'pipe' as const,
+    stderr: 'pipe' as const,
+  }
+}
 
 /**
  * E2E запускаются на выделенных портах и временной базе, чтобы не мешать
@@ -37,34 +47,27 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: [
     {
+      ...webServerBase(),
       name: 'api',
       command: 'pnpm --filter backend exec tsx src/server.ts',
-      cwd: repoRoot,
       url: `${API_URL}/api/health`,
-      reuseExistingServer: false,
-      timeout: 120_000,
-      gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
-      stdout: 'pipe',
-      stderr: 'pipe',
       env: {
         PORT: String(API_PORT),
         HOST: '127.0.0.1',
         DATABASE_PATH,
+        E2E_DATABASE_PATH: DATABASE_PATH,
       },
     },
     {
+      ...webServerBase(),
       name: 'web',
-      command: `pnpm --filter frontend exec vite --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
-      cwd: repoRoot,
+      // Порт Vite берёт из VITE_DEV_PORT, чтобы не дублировать его в команде.
+      command: 'pnpm --filter frontend exec vite --host 127.0.0.1 --strictPort',
       url: WEB_URL,
-      reuseExistingServer: false,
-      timeout: 120_000,
-      gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
-      stdout: 'pipe',
-      stderr: 'pipe',
       env: {
         VITE_DEV_PORT: String(WEB_PORT),
         VITE_API_PROXY_TARGET: API_URL,
+        E2E_DATABASE_PATH: DATABASE_PATH,
       },
     },
   ],

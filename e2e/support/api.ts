@@ -1,15 +1,19 @@
 import type { components } from '../../types/api'
+import { API_URL } from './env'
 
 type SlotsResponse = components['schemas']['SlotsResponse']
 type Slot = components['schemas']['Slot']
 type SlotDay = components['schemas']['SlotDay']
 
-export const API_URL = 'http://127.0.0.1:3101'
-
 export interface SlotTarget {
   readonly day: SlotDay
   readonly slot: Slot
   readonly timezone: string
+}
+
+/** Число свободных Слотов дня; для отсутствующего дня — 0. */
+export function countAvailableSlots(day: SlotDay | undefined): number {
+  return day?.slots.filter((slot) => slot.status === 'available').length ?? 0
 }
 
 /** Читает окно записи из реального API — без фиксированных дат. */

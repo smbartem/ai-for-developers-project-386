@@ -1,8 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { fileURLToPath } from 'node:url'
-
-/** Временная база прогона: тот же путь получает API через `DATABASE_PATH`. */
-export const DATABASE_PATH = fileURLToPath(new URL('../.tmp/booking.sqlite', import.meta.url))
+import { DATABASE_PATH } from './env'
 
 /**
  * Очищает таблицу Записей вторым соединением SQLite.
@@ -14,7 +11,6 @@ export function resetBookings(): void {
   const db = new DatabaseSync(DATABASE_PATH, { timeout: 5_000 })
 
   try {
-    db.exec('PRAGMA busy_timeout = 5000')
     db.exec('DELETE FROM bookings')
   } finally {
     db.close()

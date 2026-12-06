@@ -7,10 +7,8 @@ import {
   openBooking,
   submitBooking,
 } from '../support/booking'
-
-const GUEST = { name: 'Ольга Кузнецова', email: 'olga.kuznetsova@example.com' }
-const SUCCESS_TITLE = 'Запись подтверждена. До встречи!'
-const BOOKING_TITLE = 'Запись на звонок'
+import { OLGA } from '../support/guests'
+import { BOOKING_TITLE, SUCCESS_TITLE } from '../support/texts'
 
 /** `/booking` после загрузки дописывает `?date=...`, поэтому сверяем только pathname. */
 async function expectBookingPath(page: Page): Promise<void> {
@@ -28,7 +26,7 @@ test('UI-11: guard не показывает подтверждение без �
   await openBooking(page)
   await chooseFreeSlotOnSecondDay(page)
   await continueToConfirm(page)
-  await fillGuest(page, GUEST)
+  await fillGuest(page, OLGA)
   await submitBooking(page)
 
   await expect(page).toHaveURL(/\/booking\/success$/)
