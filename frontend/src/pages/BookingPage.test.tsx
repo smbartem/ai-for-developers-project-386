@@ -286,8 +286,8 @@ describe('Страница записи', () => {
       expect(screen.queryByText('09:30')).not.toBeInTheDocument()
       await waitFor(() => {
         expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-08')
+        expect(currentLocation()).not.toHaveTextContent('startsAt=')
       })
-      expect(currentLocation()).not.toHaveTextContent('startsAt=')
       expect(fetchMock).toHaveBeenCalledTimes(1)
     },
   )
@@ -461,8 +461,10 @@ describe('Страница записи', () => {
     expect(screen.getByRole('button', { name: 'Продолжить' })).toBeDisabled()
     expect(screen.getByText(/Выбранное время/)).toHaveTextContent('—')
 
-    expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-08')
-    expect(currentLocation()).not.toHaveTextContent('startsAt=')
+    await waitFor(() => {
+      expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-08')
+      expect(currentLocation()).not.toHaveTextContent('startsAt=')
+    })
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 

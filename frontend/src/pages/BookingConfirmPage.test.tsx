@@ -124,8 +124,8 @@ describe('Подтверждение и успех', () => {
     ).toBeInTheDocument()
     await waitFor(() => {
       expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-07')
+      expect(currentLocation()).not.toHaveTextContent('startsAt=')
     })
-    expect(currentLocation()).not.toHaveTextContent('startsAt=')
     expect(screen.getByRole('heading', { level: 1, name: 'Запись на звонок' })).toBeInTheDocument()
   })
 
@@ -345,8 +345,8 @@ describe('Подтверждение и успех', () => {
     ).toBeInTheDocument()
     await waitFor(() => {
       expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-07')
+      expect(currentLocation()).not.toHaveTextContent('startsAt=')
     })
-    expect(currentLocation()).not.toHaveTextContent('startsAt=')
 
     const group = await screen.findByRole('group', { name: 'Слоты на 7 декабря' })
     await user.click(within(group).getByRole('radio', { name: '09:00–09:30, свободно' }))
@@ -523,9 +523,9 @@ describe('Подтверждение и успех', () => {
       expect(banner).toHaveTextContent(message)
       await waitFor(() => {
         expect(currentLocation()).toHaveTextContent('/booking?date=2026-12-07')
+        expect(currentLocation()).not.toHaveTextContent('startsAt=')
       })
       expect(banner).toHaveFocus()
-      expect(currentLocation()).not.toHaveTextContent('startsAt=')
       expect(
         screen.getByRole('heading', { level: 1, name: 'Запись на звонок' }),
       ).toBeInTheDocument()
