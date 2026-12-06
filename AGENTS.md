@@ -23,6 +23,8 @@
   `pnpm build` генераторы не запускает и использует закоммиченные артефакты.
 - `pnpm dev` — оба приложения (web на `:5173`, API на `:3000`); `pnpm dev:api` / `pnpm dev:web` —
   по отдельности. `pnpm start` работает только после `pnpm build`.
+- `docker build -t calendar-booking .` — production-образ из корневого `Dockerfile`;
+  `docker run --rm -e PORT=8080 -p 8080:8080 calendar-booking` — запуск без внешних зависимостей.
 - Версии Node и pnpm зафиксированы (`.nvmrc`, `mise.toml`, `packageManager`): сначала `nvm use`
   или `mise install`. В Node 26 нет corepack — команда восстановления шима pnpm есть в `README.md`.
 - `.npmrc` требует точных версий (`save-exact=true`): не расширяй диапазоны зависимостей.
@@ -59,6 +61,11 @@
   `openapi-fetch` поверх `types/api.d.ts`), календарь/даты/черновик — в `lib/`, стили — CSS Modules
   рядом с компонентом. Тесты страниц используют MSW (`frontend/src/test/msw.ts`,
   `openapi-msw`). `vite.config.ts` проверяется отдельным `tsconfig.node.json`.
+- Прод — один Docker-образ: Fastify раздаёт `/api/*` и собранный SPA из `frontend/dist` (не-API
+  GET без расширения → `index.html`, отсутствующий ассет → JSON-404). `webRoot` в `buildApp` — шов
+  для тестов. Конфигурация Render MCP — `opencode.json`, ключ берётся из `RENDER_API_KEY` и в Git не
+  попадает. Сервис на Render собирается из `feat/booking` по корневому `Dockerfile`; данные SQLite
+  на free-тарифе сбрасываются при рестарте.
 - E2E — корневой `e2e/` вне workspace: `playwright.config.ts` поднимает dev-серверы на `:3101` и
   `:5174` с временной БД `e2e/.tmp/`; порты и путь к БД живут в `support/env.ts`; `support/` чистит
   `bookings` и читает **Слоты** из API, тесты названы по ID критериев. `pnpm typecheck` проверяет
