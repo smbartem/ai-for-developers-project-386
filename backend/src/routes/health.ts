@@ -1,9 +1,3 @@
-import type { FastifyPluginAsync } from 'fastify'
+import type { RouteHandlers } from '../route-handlers.js'
 
-export const healthRoutes: FastifyPluginAsync = async (app) => {
-  app.get('/health', async () => ({
-    status: 'ok',
-    uptime: process.uptime(),
-    timestamp: new Date().toISOString(),
-  }))
-}
+export const readHealth: RouteHandlers['readHealth'] = async () => ({ status: 'ok' })

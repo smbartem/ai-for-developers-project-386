@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "openapi-fetch": "0.17.0",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "react-router": "8.5.3"
@@ -25,6 +26,8 @@
     "@types/react-dom": "19.2.7",
     "@vitejs/plugin-react": "5.2.0",
     "jsdom": "31.0.1",
+    "msw": "3.0.9",
+    "openapi-msw": "2.1.1",
     "typescript": "6.0.3",
     "vite": "7.3.8",
     "vitest": "4.1.12"

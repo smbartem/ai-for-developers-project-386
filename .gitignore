@@ -7,6 +7,11 @@ dist/
 
 # Тесты
 coverage/
+playwright-report/
+test-results/
+
+# E2E: временная база и служебные файлы
+e2e/.tmp/
 
 # Инструменты
 .scratch/
@@ -19,6 +24,13 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+
+# База данных SQLite
+backend/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
 
 # ОС и редакторы
 .DS_Store

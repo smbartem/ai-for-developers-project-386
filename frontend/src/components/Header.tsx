@@ -6,7 +6,7 @@ import styles from './Header.module.css'
 
 const NAV_ITEMS = [
   { to: ROUTES.booking, label: 'Записаться' },
-  { to: ROUTES.admin, label: 'Админка' },
+  { to: ROUTES.admin, label: 'Предстоящие записи' },
 ] as const
 
 export function Header() {
