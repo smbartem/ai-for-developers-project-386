@@ -1,6 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import type { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
+import fastifyStatic from '@fastify/static'
 import Fastify, {
   type FastifyInstance,
   type FastifyServerOptions,
@@ -34,6 +37,7 @@ import { createListSlotsHandler } from './routes/slots.js'
 export type BuildAppOptions = Pick<FastifyServerOptions, 'logger'> & {
   now?: () => number
   dbPath?: string
+  webRoot?: string
 }
 
 declare module 'fastify' {
@@ -44,6 +48,7 @@ declare module 'fastify' {
 }
 
 const OPENAPI_SPECIFICATION_URL = new URL('../../openapi/booking.openapi.json', import.meta.url)
+const FRONTEND_DIST = fileURLToPath(new URL('../../frontend/dist', import.meta.url))
 
 let specification: object | undefined
 
@@ -65,6 +70,22 @@ function loadOpenApiSpecification(): object {
 function isApiRequest(url: string): boolean {
   const path = url.split('?', 1)[0] ?? ''
   return path === '/api' || path.startsWith('/api/')
+}
+
+/**
+ * Путь клиентского маршрута SPA: не API и без расширения файла.
+ *
+ * Запрос отсутствующего ассета с расширением должен получить 404, а не
+ * HTML-страницу с кодом 200.
+ */
+function isSpaPath(url: string): boolean {
+  if (isApiRequest(url)) {
+    return false
+  }
+
+  const path = url.split('?', 1)[0] ?? ''
+  const lastSegment = path.slice(path.lastIndexOf('/') + 1)
+  return !lastSegment.includes('.')
 }
 
 type HandlerByOperationId = {
@@ -95,6 +116,7 @@ export async function buildApp({
   logger = true,
   now = Date.now,
   dbPath = resolveDatabasePath(),
+  webRoot = FRONTEND_DIST,
 }: BuildAppOptions = {}): Promise<FastifyInstance> {
   const db = openDatabase(dbPath)
 
@@ -109,6 +131,7 @@ export async function buildApp({
 
   try {
     const app = Fastify({ logger })
+    const serveFrontend = existsSync(join(webRoot, 'index.html'))
 
     app.decorate('db', db)
     app.decorate('now', now)
@@ -118,8 +141,15 @@ export async function buildApp({
       }
     })
 
+    if (serveFrontend) {
+      await app.register(fastifyStatic, { root: webRoot, index: ['index.html'] })
+    }
+
     app.addHook('onSend', async (request, reply, payload) => {
-      if (isApiRequest(request.url)) {
+      const contentType = String(reply.getHeader('content-type') ?? '')
+      const isHtml = contentType.includes('text/html')
+
+      if (isApiRequest(request.url) || isHtml) {
         reply.header('Cache-Control', 'no-store')
       }
 
@@ -151,7 +181,14 @@ export async function buildApp({
       return reply.status(fallback.statusCode).send(toErrorResponse(fallback))
     })
 
-    app.setNotFoundHandler((_request, reply) => {
+    app.setNotFoundHandler((request, reply) => {
+      const isSpaRequest = request.method === 'GET' || request.method === 'HEAD'
+
+      if (serveFrontend && isSpaRequest && isSpaPath(request.url)) {
+        reply.header('Cache-Control', 'no-store')
+        return reply.sendFile('index.html')
+      }
+
       const error = notFound()
       return reply.status(error.statusCode).send(toErrorResponse(error))
     })

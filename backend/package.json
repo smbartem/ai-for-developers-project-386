@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fastify/ajv-compiler": "4.0.8",
+    "@fastify/static": "11.0.0",
     "fastify": "5.12.8",
     "fastify-openapi-glue": "4.13.0",
     "pino-pretty": "13.2.0"

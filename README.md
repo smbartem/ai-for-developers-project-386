@@ -12,6 +12,11 @@
 свободного Слота, подтверждение с именем и email, страница успеха и раздел «Предстоящие записи».
 Данные хранятся в SQLite через встроенный `node:sqlite`, а API описан TypeSpec-контрактом.
 
+**Демо:** https://calendar-booking-w6n7.onrender.com
+
+В продакшене приложение собрано в Docker-образ, в котором Fastify отдаёт и API, и собранный
+фронтенд. Публичная ссылка и порядок деплоя — в разделе [«Деплой»](#деплой).
+
 ## Стек
 
 | Слой              | Технологии                                                               |
@@ -166,6 +171,66 @@ Commits. Workflow `.github/workflows/release-please.yml` запускается 
   следующем обновлении PR. Исправляй заголовки коммитов и сообщение PR до мержа.
 - Запустить вручную: Actions → Release Please → Run workflow (`workflow_dispatch`).
 
+## Деплой
+
+Приложение собирается в один Docker-образ: Fastify отдаёт `/api/*` и собранный SPA из
+`frontend/dist`, поэтому одной публичной ссылки достаточно и для интерфейса, и для API.
+
+Публичная ссылка: https://calendar-booking-w6n7.onrender.com (Render, free, Frankfurt).
+
+### Docker локально
+
+```bash
+docker build -t calendar-booking .
+docker run --rm -e PORT=8080 -p 8080:8080 calendar-booking
+# http://localhost:8080
+```
+
+Образ самодостаточен: SQLite создаётся внутри контейнера, внешняя база не нужна. В Dockerfile
+заданы `HOST=0.0.0.0` и `PORT=3000` по умолчанию; `PORT` из окружения переопределяет порт, поэтому
+и Render, и автоматическая проверка могут запустить контейнер на своём порту.
+
+### Render через MCP
+
+Проектная конфигурация MCP лежит в `opencode.json`: remote-сервер `https://mcp.render.com/mcp` с
+заголовком `Authorization: Bearer {env:RENDER_API_KEY}`. Реальный ключ в репозиторий не попадает,
+в Git хранится только шаблон `.env.example`.
+
+1. Создай API-ключ Render: Dashboard → Account Settings → API Keys.
+2. Экспортируй ключ в оболочке, из которой запускается OpenCode (или добавь в профиль):
+
+   ```bash
+   export RENDER_API_KEY=rnd_...
+   ```
+
+3. Проверь подключение:
+
+   ```bash
+   opencode mcp list
+   ```
+
+   Должно быть `render connected`. Если написано `needs authentication`, открой `/mcps` в OpenCode
+   и заверши вход; данные сессии хранятся вне проекта и в Git не добавляются.
+
+4. Попроси агента выполнить деплой. Через Render MCP агент создаёт web service из репозитория
+   с `runtime: docker`, `plan: free` и регионом Frankfurt, дожидается сборки, читает логи при
+   ошибке и проверяет `/api/health` по публичному адресу.
+
+Параметры сервиса: Dockerfile `./Dockerfile`, контекст `.`, ветка `feat/booking` (текущая ветка
+проекта). Render сам передаёт `PORT`; приложение слушает `HOST=0.0.0.0` из Dockerfile.
+
+Репозиторий подключён к Render как публичный Git URL, поэтому push не доставляет webhook и
+авто-деплой сам не запускается. Новый деплой агент запускает через Render MCP (`trigger_deploy`)
+или Render API, после чего проверяет `/api/health` и сценарий записи по публичной ссылке.
+
+### Данные и ограничения free-тарифа
+
+На free-тарифе Render файловая система контейнера эфемерная: после деплоя, рестарта или
+пробуждения сервиса SQLite-файл пустой, и Записи сбрасываются. Для учебного сценария этого
+достаточно; постоянное хранение потребовало бы платного диска или внешней БД (Render Postgres).
+Бесплатный сервис засыпает после 15 минут без запросов, поэтому первый запрос после паузы
+отвечает дольше обычного.
+
 ## Тесты
 
 | Уровень  | Что проверяет                                                       | Где                           |
@@ -257,6 +322,10 @@ pnpm contract:build     # оба шага
 │   └── hexlet-check.yml    # проверки Хекслета (не редактировать)
 ├── release-please-config.json      # настройки release-please
 ├── .release-please-manifest.json   # текущая версия для release-please
+├── Dockerfile                      # multi-stage сборка одного образа с API и SPA
+├── .dockerignore                   # что не попадает в контекст сборки
+├── opencode.json                   # Render MCP без секретов (ключ из окружения)
+├── .env.example                    # шаблон RENDER_API_KEY
 ├── eslint.config.js                # общий flat-конфиг для обоих пакетов
 ├── mise.toml                       # версия Node и задачи
 └── pnpm-workspace.yaml
@@ -264,12 +333,13 @@ pnpm contract:build     # оба шага
 
 ## Переменные окружения
 
-| Переменная      | По умолчанию                  | Назначение                         |
-| --------------- | ----------------------------- | ---------------------------------- |
-| `PORT`          | `3000`                        | порт Fastify                       |
-| `HOST`          | `127.0.0.1`                   | адрес, который слушает Fastify     |
-| `NODE_ENV`      | не задан                      | `production` включает JSON-логи    |
-| `DATABASE_PATH` | `backend/data/booking.sqlite` | файл SQLite; каталог создаётся сам |
+| Переменная       | По умолчанию                  | Назначение                                          |
+| ---------------- | ----------------------------- | --------------------------------------------------- |
+| `PORT`           | `3000`                        | порт Fastify                                        |
+| `HOST`           | `127.0.0.1`                   | адрес, который слушает Fastify                      |
+| `NODE_ENV`       | не задан                      | `production` включает JSON-логи                     |
+| `DATABASE_PATH`  | `backend/data/booking.sqlite` | файл SQLite; каталог создаётся сам                  |
+| `RENDER_API_KEY` | не задан                      | ключ Render для MCP; только локально, не коммитится |
 
 Vite в dev-режиме читает две переменные с текущими значениями по умолчанию:
 
@@ -285,13 +355,19 @@ Vite в dev-режиме читает две переменные с текущ�
 DATABASE_PATH=/tmp/booking-smoke.sqlite pnpm dev:api
 ```
 
-Файлы `backend/data/` и `*.sqlite*` не коммитятся.
+Шаблон ключа Render — `.env.example`. Если держишь ключ в локальном `.env`, экспортируй его перед
+запуском OpenCode:
+
+```bash
+set -a; source .env; set +a
+```
+
+Файлы `.env`, `backend/data/` и `*.sqlite*` не коммитятся.
 
 ## Дальше
 
-- [ ] раздача собранного фронтенда из Fastify (`@fastify/static` + SPA-fallback) — без неё прямые
-      ссылки на `/booking` в продакшене не работают
-- [ ] деплой
+- [x] раздача собранного фронтенда из Fastify (`@fastify/static` + SPA-fallback)
+- [x] деплой в Docker-образе на Render
 
 ---
 
