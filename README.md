@@ -12,6 +12,8 @@
 свободного Слота, подтверждение с именем и email, страница успеха и раздел «Предстоящие записи».
 Данные хранятся в SQLite через встроенный `node:sqlite`, а API описан TypeSpec-контрактом.
 
+**Демо:** https://calendar-booking-w6n7.onrender.com
+
 В продакшене приложение собрано в Docker-образ, в котором Fastify отдаёт и API, и собранный
 фронтенд. Публичная ссылка и порядок деплоя — в разделе [«Деплой»](#деплой).
 
@@ -173,6 +175,8 @@ Commits. Workflow `.github/workflows/release-please.yml` запускается 
 
 Приложение собирается в один Docker-образ: Fastify отдаёт `/api/*` и собранный SPA из
 `frontend/dist`, поэтому одной публичной ссылки достаточно и для интерфейса, и для API.
+
+Публичная ссылка: https://calendar-booking-w6n7.onrender.com (Render, free, Frankfurt).
 
 ### Docker локально
 
