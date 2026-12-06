@@ -15,5 +15,6 @@ interface Slots {
    * Занятые слоты остаются в ответе со статусом `taken`.
    */
   @get
+  @operationId("listSlots")
   list(): SlotsOk | InternalServerError | ServiceUnavailable;
 }

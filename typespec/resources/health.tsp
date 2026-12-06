@@ -12,5 +12,6 @@ interface Health {
    * Вернуть `{ status: "ok" }` без неконтрактных полей.
    */
   @get
+  @operationId("readHealth")
   read(): HealthOk;
 }

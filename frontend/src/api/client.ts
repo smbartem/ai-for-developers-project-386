@@ -7,7 +7,7 @@ type CreateBookingRequest = components['schemas']['CreateBookingRequest']
 type ErrorCode = components['schemas']['ErrorCode']
 type SlotsResponse = components['schemas']['SlotsResponse']
 
-export type BookingsQuery = NonNullable<operations['Bookings_list']['parameters']['query']>
+export type BookingsQuery = NonNullable<operations['listBookings']['parameters']['query']>
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 

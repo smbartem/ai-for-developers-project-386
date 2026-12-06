@@ -17,7 +17,7 @@ export interface paths {
          *     Начавшиеся записи в список не попадают. Пустой список — `200` с
          *     `items: []` и `total: 0`.
          */
-        get: operations["Bookings_list"];
+        get: operations["listBookings"];
         put?: never;
         /**
          * @description Создать запись на свободный слот.
@@ -26,7 +26,7 @@ export interface paths {
          *     нормализованным email — `200` с той же записью. Совпадение старта с другим
          *     email — `409 SLOT_TAKEN`; недоступный слот — `422 SLOT_UNAVAILABLE`.
          */
-        post: operations["Bookings_create"];
+        post: operations["createBooking"];
         delete?: never;
         options?: never;
         head?: never;
@@ -41,7 +41,7 @@ export interface paths {
             cookie?: never;
         };
         /** @description Вернуть `{ status: "ok" }` без неконтрактных полей. */
-        get: operations["Health_read"];
+        get: operations["readHealth"];
         put?: never;
         post?: never;
         delete?: never;
@@ -63,7 +63,7 @@ export interface paths {
          *     Запрос не принимает query-параметров: ни даты, ни таймзоны.
          *     Занятые слоты остаются в ответе со статусом `taken`.
          */
-        get: operations["Slots_list"];
+        get: operations["listSlots"];
         put?: never;
         post?: never;
         delete?: never;
@@ -230,7 +230,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    Bookings_list: {
+    listBookings: {
         parameters: {
             query?: {
                 /** @description Размер страницы, от 1 до 200. */
@@ -290,7 +290,7 @@ export interface operations {
             };
         };
     };
-    Bookings_create: {
+    createBooking: {
         parameters: {
             query?: never;
             header?: never;
@@ -371,7 +371,7 @@ export interface operations {
             };
         };
     };
-    Health_read: {
+    readHealth: {
         parameters: {
             query?: never;
             header?: never;
@@ -393,7 +393,7 @@ export interface operations {
             };
         };
     };
-    Slots_list: {
+    listSlots: {
         parameters: {
             query?: never;
             header?: never;

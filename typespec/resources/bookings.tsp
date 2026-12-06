@@ -15,6 +15,7 @@ interface Bookings {
    * `items: []` и `total: 0`.
    */
   @get
+  @operationId("listBookings")
   list(
     /** Размер страницы, от 1 до 200. */
     @query
@@ -35,6 +36,7 @@ interface Bookings {
    * email — `409 SLOT_TAKEN`; недоступный слот — `422 SLOT_UNAVAILABLE`.
    */
   @post
+  @operationId("createBooking")
   create(@body body: CreateBookingRequest):
     | BookingCreated
     | BookingExisting
