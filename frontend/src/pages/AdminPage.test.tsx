@@ -3,13 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { components } from '../../../types/api.js'
 import { AppRoutes } from '../AppRoutes'
+import { delay, http, HttpResponse, server } from '../test/msw'
 import { renderWithRouter } from '../test/renderWithRouter'
 
 type Booking = components['schemas']['Booking']
 type BookingsResponse = components['schemas']['BookingsResponse']
 
 afterEach(() => {
-  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -47,10 +48,9 @@ const emptyResponse: BookingsResponse = {
   timezone: 'Europe/Moscow',
 }
 
-function stubBookingsFetch(response: BookingsResponse = bookingsResponse) {
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify(response)))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
+function mockBookings(response: BookingsResponse = bookingsResponse) {
+  server.use(http.get('/api/bookings', ({ response: respond }) => respond(200).json(response)))
+  return vi.spyOn(globalThis, 'fetch')
 }
 
 function makeBooking(index: number): Booking {
@@ -70,10 +70,6 @@ function makeBookings(count: number, from = 0): Booking[] {
   return Array.from({ length: count }, (_, index) => makeBooking(from + index))
 }
 
-function jsonResponse(body: BookingsResponse): Response {
-  return new Response(JSON.stringify(body))
-}
-
 function bookedPage(offset: number, limit: number, total: number): BookingsResponse {
   return {
     items: makeBookings(Math.max(0, Math.min(limit, total - offset)), offset),
@@ -85,15 +81,15 @@ function bookedPage(offset: number, limit: number, total: number): BookingsRespo
 }
 
 /** Отдаёт страницы по limit/offset из фиксированного набора Записей. */
-function stubPagedFetch(total: number) {
-  const fetchMock = vi.fn(async (input: string) => {
-    const url = new URL(input, 'http://localhost')
-    const limit = Number(url.searchParams.get('limit'))
-    const offset = Number(url.searchParams.get('offset'))
-    return jsonResponse(bookedPage(offset, limit, total))
-  })
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
+function mockPagedBookings(total: number) {
+  server.use(
+    http.get('/api/bookings', ({ query, response }) => {
+      const limit = Number(query.get('limit') ?? 0)
+      const offset = Number(query.get('offset') ?? 0)
+      return response(200).json(bookedPage(offset, limit, total))
+    }),
+  )
+  return vi.spyOn(globalThis, 'fetch')
 }
 
 function renderAdmin() {
@@ -102,7 +98,7 @@ function renderAdmin() {
 
 describe('Предстоящие записи', () => {
   it('ADM-01: показывает заголовок, строку таймзоны и кнопку «Обновить»', async () => {
-    const fetchMock = stubBookingsFetch()
+    const fetchMock = mockBookings()
     renderAdmin()
 
     expect(
@@ -119,7 +115,7 @@ describe('Предстоящие записи', () => {
   })
 
   it('ADM-01: для неизвестной таймзоны показывает исходное значение', async () => {
-    stubBookingsFetch({ ...emptyResponse, timezone: 'UTC' })
+    mockBookings({ ...emptyResponse, timezone: 'UTC' })
     renderAdmin()
 
     expect(await screen.findByText('Записи загружены')).toBeInTheDocument()
@@ -127,7 +123,7 @@ describe('Предстоящие записи', () => {
   })
 
   it('ADM-02: выводит карточки списком с именем, email и датами в Москве', async () => {
-    stubBookingsFetch()
+    mockBookings()
     renderAdmin()
 
     expect(await screen.findByText('Записи загружены')).toBeInTheDocument()
@@ -160,16 +156,13 @@ describe('Предстоящие записи', () => {
   })
 
   it('ADM-04: показывает skeleton и aria-busy во время первой загрузки', async () => {
-    let resolveFetch!: (response: Response) => void
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            resolveFetch = resolve
-          }),
-      ),
+    server.use(
+      http.get('/api/bookings', async ({ response }) => {
+        await delay(500)
+        return response(200).json(bookingsResponse)
+      }),
     )
+    vi.spyOn(globalThis, 'fetch')
 
     const { container } = renderAdmin()
     const page = screen.getByRole('region', { name: 'Предстоящие записи' })
@@ -180,15 +173,13 @@ describe('Предстоящие записи', () => {
     expect(screen.getByText('Время — Москва (UTC+3)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Обновить' })).toBeInTheDocument()
 
-    resolveFetch(new Response(JSON.stringify(bookingsResponse)))
-
     expect(await screen.findByText('Записи загружены')).toBeInTheDocument()
     expect(page).toHaveAttribute('aria-busy', 'false')
     expect(container.querySelectorAll('[data-skeleton]')).toHaveLength(0)
   })
 
   it('ADM-04: показывает пустое состояние со ссылкой «Записаться»', async () => {
-    stubBookingsFetch(emptyResponse)
+    mockBookings(emptyResponse)
     renderAdmin()
 
     expect(await screen.findByText('Пока нет предстоящих записей.')).toBeInTheDocument()
@@ -200,11 +191,20 @@ describe('Предстоящие записи', () => {
 
   it('ADM-04: ошибка догрузки оставляет список и повторяет ту же страницу', async () => {
     const loadMoreErrorText = 'Не удалось загрузить ещё записи. Попробуйте ещё раз.'
-    const fetchMock = vi.fn()
-    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(0, 50, 100)))
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(50, 50, 100)))
-    vi.stubGlobal('fetch', fetchMock)
+    let attempts = 0
+    server.use(
+      http.get('/api/bookings', ({ query, response }) => {
+        attempts += 1
+
+        if (attempts === 2) {
+          return HttpResponse.error()
+        }
+
+        const offset = Number(query.get('offset') ?? 0)
+        return response(200).json(bookedPage(offset, 50, 100))
+      }),
+    )
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
 
     const user = userEvent.setup()
     renderAdmin()
@@ -234,17 +234,20 @@ describe('Предстоящие записи', () => {
   })
 
   it('ADM-04: «Обновить» блокируется, показывает «Обновляем…» и сбрасывает список', async () => {
-    let resolveRefresh!: (response: Response) => void
-    const fetchMock = vi.fn()
-    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(0, 50, 120)))
-    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(50, 50, 120)))
-    fetchMock.mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveRefresh = resolve
-        }),
+    let attempts = 0
+    server.use(
+      http.get('/api/bookings', async ({ query, response }) => {
+        attempts += 1
+
+        if (attempts === 3) {
+          await delay(500)
+        }
+
+        const offset = Number(query.get('offset') ?? 0)
+        return response(200).json(bookedPage(offset, 50, 120))
+      }),
     )
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
 
     const user = userEvent.setup()
     renderAdmin()
@@ -257,8 +260,6 @@ describe('Предстоящие записи', () => {
 
     expect(screen.getByRole('button', { name: 'Обновляем…' })).toBeDisabled()
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(100)
-
-    resolveRefresh(jsonResponse(bookedPage(0, 50, 120)))
 
     expect(await screen.findByText('Показано 50 из 120')).toBeInTheDocument()
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(50)
@@ -273,17 +274,29 @@ describe('Предстоящие записи', () => {
 
   it('ADM-04: ошибка «Обновить» оставляет список и повторяет обновление', async () => {
     const refreshErrorText = 'Не удалось обновить записи. Попробуйте ещё раз.'
-    let resolveRetry!: (response: Response) => void
-    const fetchMock = vi.fn()
-    fetchMock.mockResolvedValueOnce(jsonResponse(bookedPage(0, 50, 2)))
-    fetchMock.mockResolvedValueOnce(new Response('', { status: 500 }))
-    fetchMock.mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveRetry = resolve
-        }),
+    let attempts = 0
+    server.use(
+      http.get('/api/bookings', async ({ query, response }) => {
+        attempts += 1
+
+        if (attempts === 2) {
+          return response(500).json({
+            error: {
+              code: 'INTERNAL_ERROR',
+              message: 'Не удалось выполнить запрос. Попробуйте ещё раз.',
+            },
+          })
+        }
+
+        if (attempts === 3) {
+          await delay(500)
+        }
+
+        const offset = Number(query.get('offset') ?? 0)
+        return response(200).json(bookedPage(offset, 50, attempts === 1 ? 2 : 0))
+      }),
     )
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
 
     const user = userEvent.setup()
     renderAdmin()
@@ -303,8 +316,6 @@ describe('Предстоящие записи', () => {
     expect(screen.getByRole('button', { name: 'Обновляем…' })).toBeDisabled()
     expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(2)
 
-    resolveRetry(jsonResponse(bookedPage(0, 50, 0)))
-
     expect(await screen.findByText('Пока нет предстоящих записей.')).toBeInTheDocument()
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
     expect(screen.queryByText(refreshErrorText)).not.toBeInTheDocument()
@@ -318,10 +329,19 @@ describe('Предстоящие записи', () => {
   it('ADM-04: показывает ошибку первой загрузки и повторяет запрос', async () => {
     const loadErrorMessage =
       'Не удалось загрузить записи. Проверьте соединение и попробуйте ещё раз.'
-    const fetchMock = vi.fn()
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(bookingsResponse)))
-    vi.stubGlobal('fetch', fetchMock)
+    let attempts = 0
+    server.use(
+      http.get('/api/bookings', ({ response }) => {
+        attempts += 1
+
+        if (attempts === 1) {
+          return HttpResponse.error()
+        }
+
+        return response(200).json(bookingsResponse)
+      }),
+    )
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
 
     const user = userEvent.setup()
     renderAdmin()
@@ -342,7 +362,7 @@ describe('Предстоящие записи', () => {
   })
 
   it('ADM-03: дописывает страницы по 50 и скрывает счётчик в конце', async () => {
-    const fetchMock = stubPagedFetch(120)
+    const fetchMock = mockPagedBookings(120)
     const user = userEvent.setup()
     renderAdmin()
 
@@ -384,26 +404,31 @@ describe('Предстоящие записи', () => {
   it('ADM-06: не обновляет список по таймеру и фокусу, запись исчезает после «Обновить»', async () => {
     const startedBooking = makeBooking(0)
     const upcomingBooking = makeBooking(1)
-    const fetchMock = vi.fn()
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        items: [startedBooking, upcomingBooking],
-        total: 2,
-        limit: 50,
-        offset: 0,
-        timezone: 'Europe/Moscow',
+    let attempts = 0
+    server.use(
+      http.get('/api/bookings', ({ response }) => {
+        attempts += 1
+
+        if (attempts === 1) {
+          return response(200).json({
+            items: [startedBooking, upcomingBooking],
+            total: 2,
+            limit: 50,
+            offset: 0,
+            timezone: 'Europe/Moscow',
+          })
+        }
+
+        return response(200).json({
+          items: [upcomingBooking],
+          total: 1,
+          limit: 50,
+          offset: 0,
+          timezone: 'Europe/Moscow',
+        })
       }),
     )
-    fetchMock.mockResolvedValueOnce(
-      jsonResponse({
-        items: [upcomingBooking],
-        total: 1,
-        limit: 50,
-        offset: 0,
-        timezone: 'Europe/Moscow',
-      }),
-    )
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
 
     const user = userEvent.setup()
     renderAdmin()
@@ -435,7 +460,7 @@ describe('Предстоящие записи', () => {
   })
 
   it('ADM-07: ссылка в шапке называется «Предстоящие записи»', async () => {
-    stubBookingsFetch(emptyResponse)
+    mockBookings(emptyResponse)
     renderAdmin()
 
     const navigation = screen.getByRole('navigation', { name: 'Основная навигация' })

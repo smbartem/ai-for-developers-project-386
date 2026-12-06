@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { components } from '../../../types/api.js'
 import { AppRoutes } from '../AppRoutes'
 import { LocationProbe } from '../test/LocationProbe'
+import { delay, http, HttpResponse, server } from '../test/msw'
 import { renderWithRouter } from '../test/renderWithRouter'
 
 type SlotDay = components['schemas']['SlotDay']
@@ -18,7 +19,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 function createDay(date: string, statuses: readonly SlotStatus[]): SlotDay {
@@ -110,10 +111,9 @@ const bookedWindowResponse: SlotsResponse = {
 const loadErrorMessage =
   'Не удалось загрузить расписание. Проверьте соединение и попробуйте ещё раз.'
 
-function stubSlotsFetch(response: SlotsResponse = slotsResponse) {
-  const fetchMock = vi.fn(async () => new Response(JSON.stringify(response)))
-  vi.stubGlobal('fetch', fetchMock)
-  return fetchMock
+function mockSlots(response: SlotsResponse = slotsResponse) {
+  server.use(http.get('/api/slots', ({ response: respond }) => respond(200).json(response)))
+  return vi.spyOn(globalThis, 'fetch')
 }
 
 function renderBooking(path = '/booking') {
@@ -132,7 +132,7 @@ function currentLocation() {
 
 describe('Страница записи', () => {
   it('UI-01: открывает /booking одним запросом, выбирает D1 и заменяет URL', async () => {
-    const fetchMock = stubSlotsFetch()
+    const fetchMock = mockSlots()
     renderBooking()
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
@@ -153,7 +153,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-01: в StrictMode страница не зависает и делает один запрос', async () => {
-    const fetchMock = stubSlotsFetch()
+    const fetchMock = mockSlots()
     renderWithRouter(
       <StrictMode>
         <AppRoutes />
@@ -166,14 +166,13 @@ describe('Страница записи', () => {
   })
 
   it('UI-07: показывает skeleton и aria-busy, пока расписание загружается', async () => {
-    let resolveFetch!: (response: Response) => void
-    const fetchMock = vi.fn(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveFetch = resolve
-        }),
+    server.use(
+      http.get('/api/slots', async ({ response }) => {
+        await delay(500)
+        return response(200).json(slotsResponse)
+      }),
     )
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
 
     const { container } = renderBooking('/booking?date=2026-12-07')
 
@@ -183,8 +182,6 @@ describe('Страница записи', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Загружаем расписание')
     expect(container.querySelectorAll('[data-skeleton]')).toHaveLength(2)
 
-    resolveFetch(new Response(JSON.stringify(slotsResponse)))
-
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
     expect(page).toHaveAttribute('aria-busy', 'false')
     expect(container.querySelectorAll('[data-skeleton]')).toHaveLength(0)
@@ -192,16 +189,20 @@ describe('Страница записи', () => {
   })
 
   it('UI-07: показывает карточку ошибки и повторяет запрос по кнопке', async () => {
-    let resolveRetry!: (response: Response) => void
-    const fetchMock = vi.fn()
-    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    fetchMock.mockImplementationOnce(
-      () =>
-        new Promise<Response>((resolve) => {
-          resolveRetry = resolve
-        }),
+    let attempts = 0
+    server.use(
+      http.get('/api/slots', async ({ response }) => {
+        attempts += 1
+
+        if (attempts === 1) {
+          return HttpResponse.error()
+        }
+
+        await delay(500)
+        return response(200).json(slotsResponse)
+      }),
     )
-    vi.stubGlobal('fetch', fetchMock)
+    const fetchMock = vi.spyOn(globalThis, 'fetch')
 
     const user = userEvent.setup()
     renderBooking('/booking?date=2026-12-07')
@@ -220,8 +221,6 @@ describe('Страница записи', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Загружаем расписание')
     expect(fetchMock).toHaveBeenCalledTimes(2)
 
-    resolveRetry(new Response(JSON.stringify(slotsResponse)))
-
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Повторить' })).not.toBeInTheDocument()
   })
@@ -230,7 +229,7 @@ describe('Страница записи', () => {
     ['невалидная', '/booking?date=2020-01-01'],
     ['вне окна', '/booking?date=2027-01-01'],
   ])('UI-07: %s date открывает D1 и поясняет замену', async (_label, path) => {
-    const fetchMock = stubSlotsFetch()
+    const fetchMock = mockSlots()
     renderBooking(path)
 
     const notice = await screen.findByText(
@@ -245,7 +244,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-07: выбор дня в календаре убирает плашку о недоступной дате', async () => {
-    stubSlotsFetch()
+    mockSlots()
     const user = userEvent.setup()
     renderBooking('/booking?date=2020-01-01')
 
@@ -260,7 +259,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-01: дата из URL выбирается без повторного запроса', async () => {
-    const fetchMock = stubSlotsFetch()
+    const fetchMock = mockSlots()
     renderBooking('/booking?date=2026-12-08')
 
     expect(await screen.findByText('8 декабря 2026')).toBeInTheDocument()
@@ -277,7 +276,7 @@ describe('Страница записи', () => {
   ])(
     'UI-07: %s startsAt сохраняет дату, сбрасывает слот и показывает баннер',
     async (_label, startsAt) => {
-      const fetchMock = stubSlotsFetch()
+      const fetchMock = mockSlots()
       renderBooking(`/booking?date=2026-12-08&startsAt=${startsAt}`)
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -294,7 +293,7 @@ describe('Страница записи', () => {
   )
 
   it('UI-07: свободный startsAt сохраняет выбор слота без баннера', async () => {
-    const fetchMock = stubSlotsFetch()
+    const fetchMock = mockSlots()
     renderBooking('/booking?date=2026-12-08&startsAt=2026-12-08T06:30:00.000Z')
 
     expect(await screen.findByText('09:30')).toBeInTheDocument()
@@ -305,7 +304,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-02: календарь — таблица Пн–Вс с 14 днями окна и подписью диапазона', async () => {
-    stubSlotsFetch(monthResponse)
+    mockSlots(monthResponse)
     renderBooking('/booking?date=2026-02-27')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
@@ -328,7 +327,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-02: у дней окна есть «N сл.», выбранный день отмечен, сегодня в календарь не попадает', async () => {
-    stubSlotsFetch(monthResponse)
+    mockSlots(monthResponse)
     renderBooking('/booking?date=2026-02-27')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
@@ -354,7 +353,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-02: клик по дню выбирает его, сбрасывает слот и не делает запрос', async () => {
-    const fetchMock = stubSlotsFetch(monthResponse)
+    const fetchMock = mockSlots(monthResponse)
     const user = userEvent.setup()
     renderBooking('/booking?date=2026-02-27&startsAt=2026-02-27T06:00:00.000Z')
 
@@ -379,7 +378,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-02: выбор даты не меняет набор дней окна', async () => {
-    stubSlotsFetch(monthResponse)
+    mockSlots(monthResponse)
     renderBooking('/booking?date=2026-03-05')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
@@ -393,7 +392,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-03: показывает 18 слотов по возрастанию, занятые недоступны', async () => {
-    const fetchMock = stubSlotsFetch(slotPanelResponse)
+    const fetchMock = mockSlots(slotPanelResponse)
     renderBooking('/booking?date=2026-12-07')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
@@ -419,7 +418,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-03: выбор слота включает «Продолжить» и ведёт на подтверждение', async () => {
-    stubSlotsFetch(slotPanelResponse)
+    mockSlots(slotPanelResponse)
     const user = userEvent.setup()
     renderBooking('/booking?date=2026-12-07')
 
@@ -439,7 +438,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-04: смена дня сбрасывает слот и обновляет счётчик без запроса', async () => {
-    const fetchMock = stubSlotsFetch(slotPanelResponse)
+    const fetchMock = mockSlots(slotPanelResponse)
     const user = userEvent.setup()
     renderBooking('/booking?date=2026-12-07&startsAt=2026-12-07T06:00:00.000Z')
 
@@ -468,7 +467,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-05: «Информация» показывает дату, время, «Свободно N», «30 минут» и таймзону', async () => {
-    stubSlotsFetch(slotPanelResponse)
+    mockSlots(slotPanelResponse)
     renderBooking('/booking?date=2026-12-07&startsAt=2026-12-07T06:00:00.000Z')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
@@ -483,7 +482,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-05: неизвестную IANA-зону показывает как есть', async () => {
-    stubSlotsFetch({ timezone: 'Asia/Tokyo', days: slotPanelResponse.days })
+    mockSlots({ timezone: 'Asia/Tokyo', days: slotPanelResponse.days })
     renderBooking('/booking?date=2026-12-07')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
@@ -491,7 +490,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-06: день без свободных слотов показывает текст и блокирует продолжение', async () => {
-    stubSlotsFetch(bookedDayResponse)
+    mockSlots(bookedDayResponse)
     renderBooking('/booking?date=2026-12-07')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
@@ -513,7 +512,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-06: если заняты все 14 дней, показывает баннер и текст дня', async () => {
-    stubSlotsFetch(bookedWindowResponse)
+    mockSlots(bookedWindowResponse)
     renderBooking('/booking?date=2026-12-07')
 
     expect(await screen.findByText('Расписание загружено')).toBeInTheDocument()
@@ -525,7 +524,7 @@ describe('Страница записи', () => {
   })
 
   it('UI-12: слоты — радиогруппа, выбор озвучивается через aria-live', async () => {
-    stubSlotsFetch(slotPanelResponse)
+    mockSlots(slotPanelResponse)
     const user = userEvent.setup()
     renderBooking('/booking?date=2026-12-07')
 
