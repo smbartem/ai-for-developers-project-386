@@ -1,4 +1,5 @@
-import type { components, operations } from '../../../types/api.js'
+import createClient from 'openapi-fetch'
+import type { components, operations, paths } from '../../../types/api.js'
 import { ApiError, NetworkError } from './errors'
 
 type Booking = components['schemas']['Booking']
@@ -17,6 +18,8 @@ export interface ApiClientOptions {
   /** База API без завершающего слэша; по умолчанию `/api`. */
   basePath?: string
 }
+
+const DEFAULT_BASE_PATH = '/api'
 
 const errorCodes = new Set<ErrorCode>([
   'VALIDATION_FAILED',
@@ -51,18 +54,11 @@ function isErrorDetails(value: unknown): value is Record<string, string> {
   return isRecord(value) && Object.values(value).every((item) => typeof item === 'string')
 }
 
-async function apiErrorFromResponse(response: Response): Promise<ApiError> {
-  const fallback = fallbackErrors.get(response.status) ?? {
+/** Собирает `ApiError` из уже разобранного тела ошибки `openapi-fetch`. */
+function apiErrorFrom(status: number, payload: unknown): ApiError {
+  const fallback = fallbackErrors.get(status) ?? {
     code: 'UNKNOWN_ERROR' as const,
     message: 'Не удалось выполнить запрос. Попробуйте ещё раз.',
-  }
-
-  const text = await response.text()
-  let payload: unknown
-  try {
-    payload = JSON.parse(text)
-  } catch {
-    payload = undefined
   }
 
   const envelope = isRecord(payload) && isRecord(payload.error) ? payload.error : undefined
@@ -75,65 +71,111 @@ async function apiErrorFromResponse(response: Response): Promise<ApiError> {
       envelope.message.trim() !== ''
         ? envelope.message
         : fallback.message,
-    status: response.status,
+    status,
     details:
       envelope !== undefined && isErrorDetails(envelope.details) ? envelope.details : undefined,
   })
 }
 
-async function request<T>(path: string, options: ApiClientOptions, init: RequestInit): Promise<T> {
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch
-  const basePath = (options.basePath ?? '/api').replace(/\/+$/, '')
+/** Приводит имя заголовка из `Request` к привычному виду (`content-type` → `Content-Type`). */
+function canonicalHeaderName(name: string): string {
+  return name
+    .split('-')
+    .map((part) => (part === '' ? part : `${part[0]!.toUpperCase()}${part.slice(1)}`))
+    .join('-')
+}
 
-  let response: Response
+function toPlainHeaders(headers: Headers): Record<string, string> {
+  const result: Record<string, string> = {}
+
+  headers.forEach((value, name) => {
+    result[canonicalHeaderName(name)] = value
+  })
+
+  return result
+}
+
+/** Заменяет контрактный префикс `/api` на настроенный `basePath`. */
+function toRelativeUrl(absoluteUrl: string, basePath: string): string {
+  const url = new URL(absoluteUrl)
+  const path = `${url.pathname}${url.search}`
+
+  return basePath === DEFAULT_BASE_PATH ? path : path.replace(/^\/api/, basePath)
+}
+
+/** Вызывает `fetchImpl` в старом формате `(url, init)` и оборачивает отказ в `NetworkError`. */
+async function send(fetchImpl: FetchLike, url: string, init: RequestInit): Promise<Response> {
   try {
-    response = await fetchImpl(`${basePath}${path}`, init)
+    return await fetchImpl(url, init)
   } catch (cause) {
     throw new NetworkError(cause)
   }
+}
 
-  if (!response.ok) {
-    throw await apiErrorFromResponse(response)
+/**
+ * Адаптер между `openapi-fetch`, который передаёт `Request`, и текущим швом `fetchImpl`
+ * `(relativeUrl, { method, headers, body })`. Для GET/HEAD `fetchImpl` вызывается синхронно,
+ * чтобы page-level тесты успевали перехватить запрос сразу после `render`.
+ */
+function createFetchAdapter(
+  fetchImpl: FetchLike,
+  basePath: string,
+): (request: Request) => Promise<Response> {
+  return (request) => {
+    const url = toRelativeUrl(request.url, basePath)
+    const headers = toPlainHeaders(request.headers)
+
+    if (request.method === 'GET' || request.method === 'HEAD') {
+      return send(fetchImpl, url, { method: request.method, headers })
+    }
+
+    return request
+      .text()
+      .then((body) => send(fetchImpl, url, { method: request.method, headers, body }))
+  }
+}
+
+function createApiClient(options: ApiClientOptions) {
+  const basePath = (options.basePath ?? DEFAULT_BASE_PATH).replace(/\/+$/, '')
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch
+
+  return createClient<paths>({
+    baseUrl: globalThis.location?.origin ?? 'http://localhost',
+    fetch: createFetchAdapter(fetchImpl, basePath),
+  })
+}
+
+interface FetchResult<T> {
+  data?: T
+  error?: unknown
+  response: Response
+}
+
+async function unwrap<T>(result: FetchResult<T>): Promise<T> {
+  if (!result.response.ok) {
+    throw apiErrorFrom(result.response.status, result.error)
   }
 
-  return (await response.json()) as T
+  return result.data as T
 }
 
 export async function getSlots(options: ApiClientOptions = {}): Promise<SlotsResponse> {
-  return request<SlotsResponse>('/slots', options, { method: 'GET' })
+  const client = createApiClient(options)
+  return unwrap(await client.GET('/api/slots'))
 }
 
 export async function createBooking(
   input: CreateBookingRequest,
   options: ApiClientOptions = {},
 ): Promise<Booking> {
-  return request<Booking>('/bookings', options, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  })
-}
-
-function buildBookingsQuery(params: BookingsQuery): string {
-  const search = new URLSearchParams()
-
-  if (params.limit !== undefined) {
-    search.set('limit', String(params.limit))
-  }
-
-  if (params.offset !== undefined) {
-    search.set('offset', String(params.offset))
-  }
-
-  const query = search.toString()
-  return query === '' ? '' : `?${query}`
+  const client = createApiClient(options)
+  return unwrap(await client.POST('/api/bookings', { body: input }))
 }
 
 export async function getBookings(
   params: BookingsQuery = {},
   options: ApiClientOptions = {},
 ): Promise<BookingsResponse> {
-  return request<BookingsResponse>(`/bookings${buildBookingsQuery(params)}`, options, {
-    method: 'GET',
-  })
+  const client = createApiClient(options)
+  return unwrap(await client.GET('/api/bookings', { params: { query: params } }))
 }
