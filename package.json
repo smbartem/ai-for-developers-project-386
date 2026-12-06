@@ -19,7 +19,9 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r run typecheck && tsc -p tsconfig.contract.json",
     "test": "pnpm -r run test",
-    "contract:build": "tsp compile typespec && node scripts/normalize-openapi.mjs && openapi-typescript openapi/booking.openapi.json -o types/api.d.ts",
+    "contract:openapi": "tsp compile typespec && node scripts/normalize-openapi.mjs",
+    "contract:types": "openapi-typescript openapi/booking.openapi.json -o types/api.d.ts",
+    "contract:build": "pnpm contract:openapi && pnpm contract:types",
     "contract:check": "pnpm contract:build && node scripts/contract-check.mjs",
     "check": "pnpm contract:check && pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "prepare": "husky"
