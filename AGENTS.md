@@ -12,9 +12,11 @@
   завершением работы; `pnpm lint:fix` и `pnpm format` чинят большинство ошибок.
 - `pnpm test` — Vitest в обоих пакетах (тесты API и страниц фронтенда). Один файл:
   `pnpm --filter frontend exec vitest run src/pages/HomePage.test.tsx`.
-- `pnpm contract:build` — пересобирает `openapi/booking.openapi.json` и `types/api.d.ts` из
-  `typespec/`; `contract:check` пересобирает их и падает при расхождении с закоммиченными.
-  Сгенерированные артефакты коммитятся, вручную не правятся.
+- `pnpm contract:openapi` генерирует `openapi/booking.openapi.json` из `typespec/`,
+  `pnpm contract:types` — `types/api.d.ts` из OpenAPI, `pnpm contract:build` — оба шага;
+  `pnpm contract:check` пересобирает их и падает при расхождении с закоммиченными.
+  Сгенерированные артефакты коммитятся, вручную не правятся и исключены из ESLint и Prettier.
+  `pnpm build` генераторы не запускает и использует закоммиченные артефакты.
 - `pnpm dev` — оба приложения (web на `:5173`, API на `:3000`); `pnpm dev:api` / `pnpm dev:web` —
   по отдельности. `pnpm start` работает только после `pnpm build`.
 - Версии Node и pnpm зафиксированы (`.nvmrc`, `mise.toml`, `packageManager`): сначала `nvm use`
@@ -23,17 +25,22 @@
 
 ## Архитектура
 
-- `backend/src/app.ts` экспортирует `buildApp({ logger, now, dbPath })` — Fastify без `listen`,
-  роуты с префиксом `/api`: `GET /api/health`, `GET /api/slots`, `GET`/`POST /api/bookings`.
-  `now` и `dbPath` — швы для детерминированных тестов; по умолчанию `Date.now` и путь из
-  `DATABASE_PATH`. `backend/src/server.ts` — единственная точка входа (listen, SIGINT/SIGTERM).
-  В тестах используй `buildApp()` + `app.inject()` и никогда не импортируй `server.ts`: он займёт
-  порт.
+- `backend/src/app.ts` экспортирует `buildApp({ logger, now, dbPath })` — Fastify без `listen`.
+  Четыре операции регистрируются из `openapi/booking.openapi.json` через `fastify-openapi-glue`
+  без `prefix` (пути уже начинаются с `/api`): `GET /api/health`, `GET /api/slots`,
+  `GET /api/bookings` и `POST /api/bookings`. `operationResolver` берёт хендлеры из типизированной
+  карты `RouteHandlers` (`backend/src/route-handlers.ts` над `operations`), для `createBooking`
+  включает `attachValidation`. Валидация разбита по `httpPart`: тело и заголовки строгие, query/params — с
+  coercion и defaults. Ручных JSON-схем и `backend/src/schemas.ts` нет: request- и response-схемы
+  приходят из OpenAPI, ответы сериализуются контрактными схемами. `now` и `dbPath` — швы для
+  детерминированных тестов; по умолчанию `Date.now` и путь из `DATABASE_PATH`.
+  `backend/src/server.ts` — единственная точка входа (listen, SIGINT/SIGTERM). В тестах используй
+  `buildApp()` + `app.inject()` и никогда не импортируй `server.ts`: он займёт порт.
 - Домен — `backend/src/domain/` (окно записи, сетка Слотов, московское время, валидация Гостя).
   Хранилище — `backend/src/db/`: SQLite через `node:sqlite`, WAL, одна миграция таблицы `bookings`,
-  атомарная вставка с проверкой занятости. Артефакты контракта —
-  `openapi/booking.openapi.json` и `types/api.d.ts`; типы API импортируй только как
-  `import type { components } from '../../../types/api.js'`.
+  атомарная вставка с проверкой занятости. Артефакты контракта — `openapi/booking.openapi.json` и
+  `types/api.d.ts`; генерируются из `typespec/`, коммитятся и вручную не правятся. Типы API
+  импортируй только как `import type { components } from '../../../types/api.js'`.
 - Бэкенд — ESM с `module: NodeNext`: **в относительных импортах нужен суффикс `.js`**
   (`./routes/health.js`), хотя исходник — `.ts`.
 - Vite в dev проксирует `/api` на `http://127.0.0.1:3000`, поэтому фронтенд ходит по относительным
@@ -41,16 +48,21 @@
   `DATABASE_PATH`; `.env` пока не загружается).
 - Фронтенд: новые файлы клади только в `frontend/src` — иначе они не попадут в typecheck.
   Маршруты собираются в `AppRoutes.tsx`, `App.tsx` подключает `BrowserRouter`, страницы лежат в
-  `pages/`, общие блоки — в `components/`, работа с API — в `api/`, календарь/даты/черновик — в
-  `lib/`, стили — CSS Modules рядом с компонентом. `vite.config.ts` проверяется отдельным
-  `tsconfig.node.json`.
+  `pages/`, общие блоки — в `components/`, работа с API — в `api/` (тонкая обёртка над
+  `openapi-fetch` поверх `types/api.d.ts`), календарь/даты/черновик — в `lib/`, стили — CSS Modules
+  рядом с компонентом. Тесты страниц используют MSW (`frontend/src/test/msw.ts`,
+  `openapi-msw`). `vite.config.ts` проверяется отдельным `tsconfig.node.json`.
 - `pnpm build`: сначала фронтенд (`tsc --noEmit` + `vite build`), затем бэкенд
-  (`tsc -p tsconfig.build.json` → `dist`, тесты исключены).
+  (`tsc -p tsconfig.build.json` → `dist`, тесты исключены). Генераторы контракта при сборке не
+  запускаются.
 
 ## Правила
 
 - `.github/workflows/hexlet-check.yml` принадлежит Хекслету: не редактируй, не удаляй и не
   переименовывай его, а также не переименовывай репозиторий.
+- Работай в текущей ветке. Не создавай отдельную ветку или worktree на каждый тикет, фичу или
+  имплементацию: новые ветки — только по явной просьбе. Временный spike-код, не вошедший в итог,
+  удаляй.
 - Тексты UI, пользовательские сообщения и `README.md` — на русском.
 - Один React-компонент на файл: выноси каждый компонент в отдельный файл в `components/` или
   `pages/`, не держи два компонента в одном модуле.

@@ -14,14 +14,15 @@
 
 ## Стек
 
-| Слой              | Технологии                                       |
-| ----------------- | ------------------------------------------------ |
-| Фронтенд          | React 19, TypeScript, Vite 7, react-router 8     |
-| Бэкенд            | Node.js 26, Fastify 5, TypeScript, `node:sqlite` |
-| Контракт          | TypeSpec → OpenAPI и `types/api.d.ts`            |
-| Тесты             | Vitest, Testing Library, jsdom                   |
-| Качество кода     | ESLint 10, Prettier, husky + lint-staged         |
-| Пакетный менеджер | pnpm 10 (workspaces)                             |
+| Слой              | Технологии                                                               |
+| ----------------- | ------------------------------------------------------------------------ |
+| Фронтенд          | React 19, TypeScript, Vite 7, react-router 8                             |
+| Клиент API        | `openapi-fetch` поверх сгенерированных `types/api.d.ts`                  |
+| Бэкенд            | Node.js 26, Fastify 5, `fastify-openapi-glue`, TypeScript, `node:sqlite` |
+| Контракт          | TypeSpec → OpenAPI и `types/api.d.ts`                                    |
+| Тесты             | Vitest, Testing Library, jsdom, MSW (`openapi-msw`)                      |
+| Качество кода     | ESLint 10, Prettier, husky + lint-staged                                 |
+| Пакетный менеджер | pnpm 10 (workspaces)                                                     |
 
 Оба приложения лежат в одном репозитории и связаны через pnpm workspaces. В разработке Vite
 проксирует `/api` на Fastify, поэтому CORS не нужен.
@@ -121,36 +122,46 @@ API живёт под префиксом `/api`:
 
 ## Команды
 
-| Команда                             | Что делает                                              |
-| ----------------------------------- | ------------------------------------------------------- |
-| `pnpm dev`                          | запускает API и фронтенд                                |
-| `pnpm dev:api`                      | только Fastify (`tsx watch`)                            |
-| `pnpm dev:web`                      | только Vite                                             |
-| `pnpm build`                        | собирает фронтенд (`vite build`) и бэкенд (`tsc`)       |
-| `pnpm start`                        | запускает собранный бэкенд                              |
-| `pnpm lint` / `pnpm lint:fix`       | ESLint по всему репозиторию                             |
-| `pnpm format` / `pnpm format:check` | Prettier                                                |
-| `pnpm typecheck`                    | `tsc --noEmit` в обоих пакетах и контракте              |
-| `pnpm test`                         | Vitest: тесты API и фронтенда                           |
-| `pnpm contract:build`               | собирает OpenAPI и `types/api.d.ts` из TypeSpec         |
-| `pnpm contract:check`               | проверяет, что артефакты контракта не разошлись         |
-| `pnpm check`                        | contract:check → lint → format:check → typecheck → test |
+| Команда                             | Что делает                                                                 |
+| ----------------------------------- | -------------------------------------------------------------------------- |
+| `pnpm dev`                          | запускает API и фронтенд                                                   |
+| `pnpm dev:api`                      | только Fastify (`tsx watch`)                                               |
+| `pnpm dev:web`                      | только Vite                                                                |
+| `pnpm build`                        | собирает фронтенд (`vite build`) и бэкенд (`tsc`); генераторы не запускает |
+| `pnpm start`                        | запускает собранный бэкенд                                                 |
+| `pnpm lint` / `pnpm lint:fix`       | ESLint по всему репозиторию                                                |
+| `pnpm format` / `pnpm format:check` | Prettier                                                                   |
+| `pnpm typecheck`                    | `tsc --noEmit` в обоих пакетах и контракте                                 |
+| `pnpm test`                         | Vitest: тесты API и фронтенда                                              |
+| `pnpm contract:openapi`             | генерирует `openapi/booking.openapi.json` из TypeSpec                      |
+| `pnpm contract:types`               | генерирует `types/api.d.ts` из OpenAPI                                     |
+| `pnpm contract:build`               | перегенерирует все артефакты контракта                                     |
+| `pnpm contract:check`               | проверяет, что артефакты контракта не разошлись                            |
+| `pnpm check`                        | contract:check → lint → format:check → typecheck → test                    |
 
 `pnpm check` — единая точка входа для проверок. Она же запускается в CI на каждый push и pull
 request. Перед коммитом husky прогоняет ESLint и Prettier по изменённым файлам через lint-staged.
 
 ## Контракт API
 
-Источник истины — `typespec/`. После правки контракта выполните:
+Источник истины — `typespec/`. Из него генерируются и коммитятся `openapi/booking.openapi.json` и
+`types/api.d.ts`:
 
 ```bash
-pnpm contract:build
+pnpm contract:openapi   # TypeSpec → OpenAPI
+pnpm contract:types     # OpenAPI → types/api.d.ts
+pnpm contract:build     # оба шага
 ```
 
-Команда компилирует TypeSpec в `openapi/booking.openapi.json`, нормализует его и генерирует
-`types/api.d.ts`. Сгенерированные файлы коммитятся вместе с изменением TypeSpec; вручную их не
-правят. `pnpm contract:check` пересобирает артефакты и падает, если `git status` показывает
-расхождения, поэтому дрейф контракта ловится первым шагом `pnpm check`.
+Сгенерированные файлы вручную не правят: их коммитят вместе с изменением TypeSpec. Каталог `openapi/`
+и файл `types/api.d.ts` исключены из ESLint и Prettier, чтобы форматтеры не спорили с генераторами.
+`pnpm contract:check` перегенерирует артефакты и падает, если `git status` показывает расхождения,
+поэтому дрейф контракта ловится первым шагом `pnpm check`.
+
+`pnpm build` генераторы не запускает и собирает проект на закоммиченных артефактах. OpenAPI
+читается сервером в рантайме, поэтому при деплое только `backend/dist` файл
+`openapi/booking.openapi.json` нужно положить рядом с `dist`. Решение, альтернативы и последствия
+описаны в `docs/adr/0011-contract-codegen.md`.
 
 ## Структура
 
@@ -158,12 +169,13 @@ pnpm contract:build
 .
 ├── backend/                # Fastify API
 │   └── src/
-│       ├── app.ts          # сборка инстанса без listen; принимает now и dbPath
+│       ├── app.ts          # сборка инстанса без listen; glue, валидация и ошибки
 │       ├── config.ts       # PORT, HOST, NODE_ENV, DATABASE_PATH
 │       ├── server.ts       # listen + graceful shutdown
+│       ├── route-handlers.ts # типизированная карта хендлеров над operations
 │       ├── domain/         # окно записи, сетка Слотов, время, валидация
 │       ├── db/             # SQLite-соединение, миграции, запросы Записей
-│       └── routes/         # /health, /slots, /bookings
+│       └── routes/         # хендлеры /health, /slots, /bookings
 ├── frontend/               # React + Vite
 │   ├── index.html          # HTML-оболочка Vite
 │   └── src/
@@ -171,14 +183,14 @@ pnpm contract:build
 │       ├── App.tsx         # оборачивает маршруты в BrowserRouter
 │       ├── AppRoutes.tsx   # дерево маршрутов
 │       ├── routes.ts       # адреса разделов
-│       ├── api/            # тонкий клиент /api и тексты ошибок
+│       ├── api/            # обёртка над openapi-fetch и тексты ошибок
 │       ├── components/     # шапка, layout, календарь, панель Слотов, карточки
 │       ├── lib/            # календарь, даты, черновик и валидация формы
 │       ├── pages/          # главная, запись, подтверждение, успех, админка, 404
-│       └── test/           # renderWithRouter и тестовые пробы
+│       └── test/           # renderWithRouter и MSW-сервер
 ├── typespec/               # источник истины контракта API
-├── openapi/                # сгенерированный OpenAPI (коммитится)
-├── types/api.d.ts          # сгенерированные типы API (коммитится)
+├── openapi/                # сгенерированный OpenAPI (коммитится, вручную не править)
+├── types/api.d.ts          # сгенерированные типы API (коммитится, вручную не править)
 ├── scripts/                # нормализация OpenAPI и contract:check
 ├── AGENTS.md               # правила для агентов
 ├── GLOSSARY.md             # словарь домена
